@@ -28,7 +28,7 @@ export function Image({
   return (
     <>
       <div
-        className={`unibin-image-wrap ${zoomable && !isInvalid ? "unibin-image-wrap--zoomable" : ""} ${className}`}
+        className={`image-wrap ${zoomable && !isInvalid ? "image-wrap--zoomable" : ""} ${className}`}
         style={{ aspectRatio }}
         onClick={() => {
           if (zoomable && !isInvalid) setIsZoomOpen(true);
@@ -43,7 +43,7 @@ export function Image({
         }}
       >
         {isInvalid ? (
-          <div className="unibin-image-fallback">
+          <div className="image-fallback">
             <ImageOff size={26} />
             <span>{fallbackText}</span>
           </div>
@@ -54,10 +54,10 @@ export function Image({
               alt={alt}
               loading="lazy"
               onError={() => setHasError(true)}
-              className="unibin-image-el"
+              className="image-el"
             />
             {zoomable && (
-              <span className="unibin-image-zoom-hint" aria-hidden="true">
+              <span className="image-zoom-hint" aria-hidden="true">
                 <Maximize2 size={15} />
               </span>
             )}
@@ -67,7 +67,7 @@ export function Image({
 
       {zoomable && !isInvalid && (
         <Dialog open={isZoomOpen} onOpenChange={setIsZoomOpen} title={alt}>
-          <img src={src} alt={alt} className="unibin-image-full" />
+          <img src={src} alt={alt} className="image-full" />
         </Dialog>
       )}
     </>

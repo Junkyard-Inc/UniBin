@@ -43,10 +43,10 @@ export function NavBar({
 
   return (
     <nav
-      className={`unibin-bottom-nav ${className}`}
+      className={`bottom-nav ${className}`}
       aria-label="Navigazione principale"
     >
-      <div className="unibin-bottom-nav-inner">
+      <div className="bottom-nav-inner">
         <Button
           variant="nav"
           isActive={isMapActive}

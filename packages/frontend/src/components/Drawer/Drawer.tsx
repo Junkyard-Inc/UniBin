@@ -29,9 +29,9 @@ export function Drawer({
   const swipeDirection = placement === "bottom" ? "down" : "up";
 
   const grabber = (
-    <div className="unibin-drawer-grabber-area">
-      <ArkDrawer.Grabber className="unibin-drawer-grabber">
-        <ArkDrawer.GrabberIndicator className="unibin-drawer-indicator" />
+    <div className="drawer-grabber-area">
+      <ArkDrawer.Grabber className="drawer-grabber">
+        <ArkDrawer.GrabberIndicator className="drawer-indicator" />
       </ArkDrawer.Grabber>
     </div>
   );
@@ -43,36 +43,34 @@ export function Drawer({
       swipeDirection={swipeDirection}
     >
       <Portal>
-        <ArkDrawer.Backdrop className="unibin-drawer-backdrop" />
+        <ArkDrawer.Backdrop className="drawer-backdrop" />
         <ArkDrawer.Positioner
-          className={`unibin-drawer-positioner unibin-drawer-positioner--${placement}`}
+          className={`drawer-positioner drawer-positioner--${placement}`}
         >
           <ArkDrawer.Content
-            className={`unibin-drawer-content unibin-drawer-content--${placement} ${className}`}
+            className={`drawer-content drawer-content--${placement} ${className}`}
           >
             {/* Nel bottom drawer la maniglia sta in cima */}
             {placement === "bottom" && grabber}
 
             {(title || description) && (
-              <header className="unibin-drawer-header">
+              <header className="drawer-header">
                 {title && (
-                  <ArkDrawer.Title className="unibin-drawer-title">
+                  <ArkDrawer.Title className="drawer-title">
                     {title}
                   </ArkDrawer.Title>
                 )}
                 {description && (
-                  <ArkDrawer.Description className="unibin-drawer-description">
+                  <ArkDrawer.Description className="drawer-description">
                     {description}
                   </ArkDrawer.Description>
                 )}
               </header>
             )}
 
-            <div className="unibin-drawer-body">{children}</div>
+            <div className="drawer-body">{children}</div>
 
-            {footer && (
-              <footer className="unibin-drawer-footer">{footer}</footer>
-            )}
+            {footer && <footer className="drawer-footer">{footer}</footer>}
 
             {/* Nel top drawer la maniglia sta sul bordo inferiore per chiudere verso l'alto */}
             {placement === "top" && grabber}

@@ -1,4 +1,4 @@
-.unibin-bottom-nav {
+.bottom-nav {
   position: relative;
   flex-shrink: 0;
   width: 100%;
@@ -9,7 +9,7 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.unibin-bottom-nav-inner {
+.bottom-nav-inner {
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -19,7 +19,7 @@
   padding: 0 12px;
 }
 
-.unibin-bottom-nav-inner > .unibin-btn--nav {
+.bottom-nav-inner > .btn--nav {
   flex: 1;
   max-width: 110px;
 }

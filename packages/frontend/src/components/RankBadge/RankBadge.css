@@ -1,4 +1,4 @@
-.unibin-rank-badge {
+.rank-badge {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -13,13 +13,13 @@
   white-space: nowrap;
 }
 
-.unibin-rank-badge-label {
+.rank-badge-label {
   position: relative;
   z-index: 1;
 }
 
 /* 1. Re dei Monnezzari */
-.unibin-rank-badge--king {
+.rank-badge--king {
   background: linear-gradient(
     90deg,
     #d4a22a 0%,
@@ -32,7 +32,7 @@
 }
 
 /* 2. Monnezzaro */
-.unibin-rank-badge--pro {
+.rank-badge--pro {
   background: linear-gradient(
     90deg,
     #d4a22a 0%,
@@ -45,13 +45,13 @@
 }
 
 /* 3. Monnezzaro Jr */
-.unibin-rank-badge--jr {
+.rank-badge--jr {
   background-color: #f3d27a;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 /* 4. Troll delle discariche */
-.unibin-rank-badge--troll {
+.rank-badge--troll {
   background-color: #a3b85c;
   background-image:
     radial-gradient(#7d913e 1.5px, transparent 1.5px),
@@ -63,7 +63,7 @@
 }
 
 /* 5. Rifiuto della società */
-.unibin-rank-badge--trash {
+.rank-badge--trash {
   background-color: #8c6643;
   background-image:
     radial-gradient(#5e4126 1.5px, transparent 1.5px),
@@ -72,5 +72,5 @@
   background-position:
     0 0,
     4px 4px;
-  filter: url(#unibin-trash-edge);
+  filter: url(#trash-edge);
 }

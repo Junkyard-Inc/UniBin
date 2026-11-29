@@ -1,17 +1,17 @@
-.unibin-upload-root {
+.upload-root {
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
 }
 
-.unibin-upload-label {
+.upload-label {
   font-size: 0.9rem;
   font-weight: 700;
   color: #1e1e1e;
 }
 
-.unibin-upload-dropzone {
+.upload-dropzone {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -26,12 +26,12 @@
     background-color 0.2s ease;
 }
 
-.unibin-upload-dropzone[data-dragging] {
+.upload-dropzone[data-dragging] {
   border-color: #2563eb;
   background-color: rgba(37, 99, 235, 0.08);
 }
 
-.unibin-upload-icon-wrap {
+.upload-icon-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -42,18 +42,18 @@
   color: #15803d;
 }
 
-.unibin-upload-helper {
+.upload-helper {
   font-size: 0.78rem;
   color: #52525b;
   text-align: center;
 }
 
-.unibin-upload-preview-group {
+.upload-preview-group {
   display: flex;
   flex-direction: column;
 }
 
-.unibin-upload-item {
+.upload-item {
   position: relative;
   border-radius: 18px;
   overflow: hidden;
@@ -61,14 +61,14 @@
   background-color: #f4f4f5;
 }
 
-.unibin-upload-preview-img {
+.upload-preview-img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: cover;
 }
 
-.unibin-upload-item-bar {
+.upload-item-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -77,7 +77,7 @@
   background-color: rgba(255, 255, 255, 0.9);
 }
 
-.unibin-upload-item-name {
+.upload-item-name {
   font-size: 0.8rem;
   font-weight: 600;
   color: #1e1e1e;
@@ -86,7 +86,7 @@
   white-space: nowrap;
 }
 
-.unibin-upload-delete {
+.upload-delete {
   padding: 6px;
   color: #dc2626;
 }

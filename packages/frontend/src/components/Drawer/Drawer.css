@@ -1,4 +1,4 @@
-.unibin-drawer-backdrop {
+.drawer-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -8,14 +8,14 @@
   transition: opacity 0.25s ease;
 }
 
-.unibin-drawer-backdrop[hidden],
-.unibin-drawer-backdrop[data-state="closed"] {
+.drawer-backdrop[hidden],
+.drawer-backdrop[data-state="closed"] {
   display: none;
   opacity: 0;
   pointer-events: none;
 }
 
-.unibin-drawer-positioner {
+.drawer-positioner {
   position: fixed;
   inset: 0;
   z-index: 1300;
@@ -24,21 +24,21 @@
   pointer-events: none;
 }
 
-.unibin-drawer-positioner[hidden],
-.unibin-drawer-positioner[data-state="closed"] {
+.drawer-positioner[hidden],
+.drawer-positioner[data-state="closed"] {
   display: none;
 }
 
-.unibin-drawer-positioner--bottom {
+.drawer-positioner--bottom {
   align-items: flex-end;
 }
 
-.unibin-drawer-positioner--top {
+.drawer-positioner--top {
   align-items: flex-start;
 }
 
 /* Div */
-[data-scope="drawer"][data-part="content"].unibin-drawer-content {
+[data-scope="drawer"][data-part="content"].drawer-content {
   --bleed: 3rem;
   box-sizing: border-box;
   position: relative;
@@ -66,12 +66,12 @@
   }
 }
 
-[data-scope="drawer"][data-part="content"].unibin-drawer-content[hidden] {
+[data-scope="drawer"][data-part="content"].drawer-content[hidden] {
   display: none;
 }
 
 /* --- BOTTOM variant --- */
-[data-scope="drawer"][data-part="content"].unibin-drawer-content--bottom {
+[data-scope="drawer"][data-part="content"].drawer-content--bottom {
   border-top-left-radius: 22px;
   border-top-right-radius: 22px;
   border-bottom-left-radius: 0;
@@ -86,14 +86,14 @@
     transform: translateY(100%);
   }
 
-  .unibin-drawer-grabber-area {
+  .drawer-grabber-area {
     display: flex;
     justify-content: center;
     padding-bottom: 8px;
     flex-shrink: 0;
   }
 
-  .unibin-drawer-grabber {
+  .drawer-grabber {
     padding-bottom: 8px;
     cursor: grab;
     touch-action: none;
@@ -101,7 +101,7 @@
 }
 
 /* --- TOP variant --- */
-[data-scope="drawer"][data-part="content"].unibin-drawer-content--top {
+[data-scope="drawer"][data-part="content"].drawer-content--top {
   border-bottom-left-radius: 22px;
   border-bottom-right-radius: 22px;
   border-top-left-radius: 0;
@@ -116,14 +116,14 @@
     transform: translateY(-100%);
   }
 
-  .unibin-drawer-grabber-area {
+  .drawer-grabber-area {
     display: flex;
     justify-content: center;
     padding-top: 8px;
     flex-shrink: 0;
   }
 
-  .unibin-drawer-grabber {
+  .drawer-grabber {
     padding-top: 8px;
     cursor: grab;
     touch-action: none;
@@ -132,7 +132,7 @@
 
 /* Maniglia (Grabber) */
 
-.unibin-drawer-indicator {
+.drawer-indicator {
   width: 50px;
   height: 4px;
   border-radius: 9999px;
@@ -140,7 +140,7 @@
 }
 
 /* Header */
-.unibin-drawer-header {
+.drawer-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -149,25 +149,25 @@
   flex-shrink: 0;
 }
 
-.unibin-drawer-header-text {
+.drawer-header-text {
   flex: 1;
 }
 
-.unibin-drawer-title {
+.drawer-title {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 700;
   color: #1e1e1e;
 }
 
-.unibin-drawer-description {
+.drawer-description {
   margin: 4px 0 0;
   font-size: 0.85rem;
   color: #3b3b3b;
   line-height: 1.4;
 }
 
-.unibin-drawer-body {
+.drawer-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -178,7 +178,7 @@
   padding: 20px 4px;
 }
 
-.unibin-drawer-footer {
+.drawer-footer {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -187,6 +187,6 @@
   flex-shrink: 0;
 }
 
-.unibin-drawer-footer > * {
+.drawer-footer > * {
   flex: 1;
 }

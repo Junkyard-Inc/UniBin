@@ -42,21 +42,19 @@ export function ChipGroup({
       onValueChange={(details) => onValueChange(details.value)}
       multiple={mode === "multiple"}
       aria-label={ariaLabel}
-      className={`unibin-chip-group unibin-chip-group--${layout} ${className}`}
+      className={`chip-group chip-group--${layout} ${className}`}
     >
       {items.map((item) => {
         const tintClass =
-          item.tint && item.tint !== "default"
-            ? `unibin-chip--${item.tint}`
-            : "";
+          item.tint && item.tint !== "default" ? `chip--${item.tint}` : "";
         return (
           <ToggleGroup.Item
             key={item.value}
             value={item.value}
-            className={`unibin-chip ${tintClass}`}
+            className={`chip ${tintClass}`}
           >
-            {item.icon && <span className="unibin-chip-icon">{item.icon}</span>}
-            <span className="unibin-chip-label">{item.label}</span>
+            {item.icon && <span className="chip-icon">{item.icon}</span>}
+            <span className="chip-label">{item.label}</span>
           </ToggleGroup.Item>
         );
       })}

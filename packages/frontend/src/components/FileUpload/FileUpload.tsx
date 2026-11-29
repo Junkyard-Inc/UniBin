@@ -26,10 +26,10 @@ export function FileUpload({
       onFileChange={(details) => {
         onFileChange?.(details.acceptedFiles[0] ?? null);
       }}
-      className={`unibin-upload-root ${className}`}
+      className={`upload-root ${className}`}
     >
       {label && (
-        <ArkFileUpload.Label className="unibin-upload-label">
+        <ArkFileUpload.Label className="upload-label">
           {label}
         </ArkFileUpload.Label>
       )}
@@ -39,8 +39,8 @@ export function FileUpload({
           <>
             {/* Mostra la dropzone solo se non c'è ancora una foto selezionata */}
             {api.acceptedFiles.length === 0 && (
-              <ArkFileUpload.Dropzone className="unibin-upload-dropzone">
-                <div className="unibin-upload-icon-wrap">
+              <ArkFileUpload.Dropzone className="upload-dropzone">
+                <div className="upload-icon-wrap">
                   <Camera size={24} />
                 </div>
                 <ArkFileUpload.Trigger asChild>
@@ -49,33 +49,33 @@ export function FileUpload({
                   </Button>
                 </ArkFileUpload.Trigger>
                 {helperText && (
-                  <span className="unibin-upload-helper">{helperText}</span>
+                  <span className="upload-helper">{helperText}</span>
                 )}
               </ArkFileUpload.Dropzone>
             )}
 
             {/* Anteprima della foto selezionata/scattata */}
-            <ArkFileUpload.ItemGroup className="unibin-upload-preview-group">
+            <ArkFileUpload.ItemGroup className="upload-preview-group">
               {api.acceptedFiles.map((file) => (
                 <ArkFileUpload.Item
                   key={file.name}
                   file={file}
-                  className="unibin-upload-item"
+                  className="upload-item"
                 >
                   <ArkFileUpload.ItemPreview
                     type="image/*"
-                    className="unibin-upload-preview"
+                    className="upload-preview"
                   >
-                    <ArkFileUpload.ItemPreviewImage className="unibin-upload-preview-img" />
+                    <ArkFileUpload.ItemPreviewImage className="upload-preview-img" />
                   </ArkFileUpload.ItemPreview>
 
-                  <div className="unibin-upload-item-bar">
-                    <ArkFileUpload.ItemName className="unibin-upload-item-name" />
+                  <div className="upload-item-bar">
+                    <ArkFileUpload.ItemName className="upload-item-name" />
                     <ArkFileUpload.ItemDeleteTrigger asChild>
                       <Button
                         variant="icon"
                         size="sm"
-                        className="unibin-upload-delete"
+                        className="upload-delete"
                         aria-label="Rimuovi foto"
                       >
                         <Trash2 size={16} />

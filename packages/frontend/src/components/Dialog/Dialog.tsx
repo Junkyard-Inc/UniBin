@@ -32,12 +32,12 @@ export function Dialog({
       onOpenChange={(details) => onOpenChange(details.open)}
     >
       <Portal>
-        <ArkDialog.Backdrop className="unibin-dialog-backdrop" />
-        <ArkDialog.Positioner className="unibin-dialog-positioner">
-          <ArkDialog.Content className={`unibin-dialog-content ${className}`}>
-            <div className="unibin-dialog-top">
+        <ArkDialog.Backdrop className="dialog-backdrop" />
+        <ArkDialog.Positioner className="dialog-positioner">
+          <ArkDialog.Content className={`dialog-content ${className}`}>
+            <div className="dialog-top">
               {title && (
-                <ArkDialog.Title className="unibin-dialog-title">
+                <ArkDialog.Title className="dialog-title">
                   {title}
                 </ArkDialog.Title>
               )}
@@ -47,7 +47,7 @@ export function Dialog({
                   <Button
                     variant="icon"
                     size="sm"
-                    className="unibin-dialog-close"
+                    className="dialog-close"
                     aria-label="Chiudi finestra"
                   >
                     <X size={16} />
@@ -57,14 +57,14 @@ export function Dialog({
             </div>
 
             {description && (
-              <ArkDialog.Description className="unibin-dialog-description">
+              <ArkDialog.Description className="dialog-description">
                 {description}
               </ArkDialog.Description>
             )}
 
-            {children && <div className="unibin-dialog-body">{children}</div>}
+            {children && <div className="dialog-body">{children}</div>}
 
-            {footer && <div className="unibin-dialog-footer">{footer}</div>}
+            {footer && <div className="dialog-footer">{footer}</div>}
           </ArkDialog.Content>
         </ArkDialog.Positioner>
       </Portal>

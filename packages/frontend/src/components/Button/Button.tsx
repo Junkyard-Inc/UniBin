@@ -25,10 +25,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     const classes = [
-      "unibin-btn",
-      `unibin-btn--${variant}`,
-      `unibin-btn--${size}`,
-      isActive ? "unibin-btn--active" : "",
+      "btn",
+      `btn--${variant}`,
+      `btn--${size}`,
+      isActive ? "btn--active" : "",
       className,
     ]
       .filter(Boolean)

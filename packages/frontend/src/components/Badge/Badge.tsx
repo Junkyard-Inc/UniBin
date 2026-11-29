@@ -17,9 +17,9 @@ export function Badge({
   className = "",
 }: BadgeProps) {
   return (
-    <span className={`unibin-badge unibin-badge--${variant} ${className}`}>
-      {showDot && <span className="unibin-badge-dot" aria-hidden="true" />}
-      <span className="unibin-badge-text">{children}</span>
+    <span className={`badge badge--${variant} ${className}`}>
+      {showDot && <span className="badge-dot" aria-hidden="true" />}
+      <span className="badge-text">{children}</span>
     </span>
   );
 }

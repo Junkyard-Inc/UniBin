@@ -26,8 +26,8 @@ export function Tooltip({
 
       <Portal>
         <ArkTooltip.Positioner>
-          <ArkTooltip.Content className="unibin-tooltip">
-            <ArkTooltip.Arrow className="unibin-tooltip-arrow">
+          <ArkTooltip.Content className="tooltip">
+            <ArkTooltip.Arrow className="tooltip-arrow">
               <ArkTooltip.ArrowTip />
             </ArkTooltip.Arrow>
             {content}

@@ -21,7 +21,7 @@ export function RankBadge({ tier, label, className = "" }: RankBadgeProps) {
           aria-hidden="true"
         >
           <defs>
-            <filter id="unibin-trash-edge">
+            <filter id="trash-edge">
               <feTurbulence
                 type="fractalNoise"
                 baseFrequency="0.18"
@@ -34,10 +34,8 @@ export function RankBadge({ tier, label, className = "" }: RankBadgeProps) {
         </svg>
       )}
 
-      <span
-        className={`unibin-rank-badge unibin-rank-badge--${tier} ${className}`}
-      >
-        <span className="unibin-rank-badge-label">{label}</span>
+      <span className={`rank-badge rank-badge--${tier} ${className}`}>
+        <span className="rank-badge-label">{label}</span>
       </span>
     </>
   );

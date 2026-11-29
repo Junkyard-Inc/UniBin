@@ -1,4 +1,4 @@
-.unibin-badge {
+.badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -11,7 +11,7 @@
   white-space: nowrap;
 }
 
-.unibin-badge-dot {
+.badge-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -19,34 +19,34 @@
 }
 
 /* Disponibile */
-.unibin-badge--available {
+.badge--available {
   background-color: #dcfce7;
   border: 1px solid #86efac;
 }
-.unibin-badge--available .unibin-badge-dot {
+.badge--available .badge-dot {
   background-color: #16a34a;
 }
 
 /* Pieno */
-.unibin-badge--full {
+.badge--full {
   background-color: #fef3c7;
   border: 1px solid #fcd34d;
 }
-.unibin-badge--full .unibin-badge-dot {
+.badge--full .badge-dot {
   background-color: #d97706;
 }
 
 /* Danneggiato */
-.unibin-badge--damaged {
+.badge--damaged {
   background-color: #fee2e2;
   border: 1px solid #fca5a5;
 }
-.unibin-badge--damaged .unibin-badge-dot {
+.badge--damaged .badge-dot {
   background-color: #dc2626;
 }
 
 /* Tag recensioni */
-.unibin-badge--tag {
+.badge--tag {
   background-color: #f1f5f9;
   border: 1px solid #cbd5e1;
   color: #334155;
