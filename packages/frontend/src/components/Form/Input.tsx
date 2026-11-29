@@ -37,7 +37,7 @@ export function Input(props: InputProps) {
     return (
       <ArkField.Textarea
         rows={rows}
-        className={`unibin-input unibin-textarea ${className}`}
+        className={`input textarea ${className}`}
         {...textareaProps}
       />
     );
@@ -61,29 +61,23 @@ export function Input(props: InputProps) {
   );
 
   return (
-    <div
-      className={`unibin-input-wrapper ${wrapperClassName}`}
-      data-type={type}
-    >
+    <div className={`input-wrapper ${wrapperClassName}`} data-type={type}>
       {isSearch && (
-        <span
-          className="unibin-input-icon unibin-input-icon--left"
-          aria-hidden="true"
-        >
+        <span className="input-icon input-icon--left" aria-hidden="true">
           <Search size={16} />
         </span>
       )}
 
       <ArkField.Input
         type={resolvedType}
-        className={`unibin-input ${className}`}
+        className={`input ${className}`}
         {...inputProps}
       />
 
       {isPassword && (
         <button
           type="button"
-          className="unibin-input-action"
+          className="input-action"
           onClick={() => setShowPassword((prev) => !prev)}
           aria-label={showPassword ? "Nascondi password" : "Mostra password"}
           tabIndex={-1}
@@ -95,7 +89,7 @@ export function Input(props: InputProps) {
       {isSearch && hasValue && onClear && (
         <button
           type="button"
-          className="unibin-input-action"
+          className="input-action"
           onClick={onClear}
           aria-label="Cancella ricerca"
         >

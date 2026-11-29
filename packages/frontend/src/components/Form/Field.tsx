@@ -26,13 +26,13 @@ export function Field(props: InputProps) {
       required={props.required}
       disabled={props.disabled}
       readOnly={props.readOnly}
-      className={`unibin-field ${props.className}`}
+      className={`field ${props.className}`}
     >
       {props.label && (
-        <ArkField.Label className="unibin-field-label">
+        <ArkField.Label className="field-label">
           {props.label}
           {props.required && (
-            <ArkField.RequiredIndicator className="unibin-field-required">
+            <ArkField.RequiredIndicator className="field-required">
               *
             </ArkField.RequiredIndicator>
           )}
@@ -42,13 +42,13 @@ export function Field(props: InputProps) {
       {props.children}
 
       {props.helperText && !isInvalid && (
-        <ArkField.HelperText className="unibin-field-helper">
+        <ArkField.HelperText className="field-helper">
           {props.helperText}
         </ArkField.HelperText>
       )}
 
       {props.error && (
-        <ArkField.ErrorText className="unibin-field-error">
+        <ArkField.ErrorText className="field-error">
           {props.error}
         </ArkField.ErrorText>
       )}
