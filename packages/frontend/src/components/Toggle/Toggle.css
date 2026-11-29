@@ -1,0 +1,39 @@
+.toggle {
+  display: inline-flex;
+  background-color: transparent;
+  border: none;
+  height: fit-content;
+  width: fit-content;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.toggle[data-state="on"] .toggle-icon svg {
+  fill: currentColor;
+  color: #0b680b;
+}
+
+.toggle-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: fit-content;
+  width: fit-content;
+  padding: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.toggle:hover .toggle-indicator {
+  background-color: rgba(39, 135, 133, 0.12);
+}
+.toggle-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.toggle-label {
+  font-size: 1rem;
+  user-select: none;
+}
