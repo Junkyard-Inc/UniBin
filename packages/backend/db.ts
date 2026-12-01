@@ -1,6 +1,7 @@
-import { sql, SQL } from "bun";
+import { SQL } from "bun";
 
 export const connection = new SQL(process.env.DATABASE_URL!);
+type Db = typeof connection; // Used for the helper function insertBinReview() to avoid conflicts with connection
 
 //WARN: PAY ATTENTION to SQL Injections
 
@@ -19,47 +20,48 @@ export async function reportNewBin(longitude: number, latitude: number, state: s
   let advice = "empty";
   if (!check) {
     advice = "No user found";
-  } else if (check.new_bins_reported_today === 0) {
+  } else if (check.new_bins_reported_today <= 0) {
     advice = "You reached your daily limit for new bins report";
   } else {
     const bin = await getBinID(longitude, latitude, type);
-    // bin does not exist
-    if (!bin) {
+    if (!bin) { // bin does not exist
       try {
-        const [newBinQuery] = await connection`
-          INSERT INTO trashbin (location, type, status, reporting_user)
-          SELECT
-            ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
-            (SELECT type_id FROM bin_type WHERE type=${type}),
-            (SELECT status_id FROM bin_status WHERE status='Active'),
-            (SELECT user_id FROM trash_user WHERE username=${reporting_user})
-          RETURNING bin_id, created_at
-        `;
-        // In this case the field created_at is not inserted manually cause in the schema the field is set to DEFAULT now()
-        if (!newBinQuery) {
-          throw new Error("Nothing was inserted");
-        }
-        const newBinRev = await reviewBin(longitude, latitude, type, reporting_user, state);
-        if (newBinRev !== "Trashbin reviewed successfully!") {
-          await connection`
-            DELETE FROM trashbin
-            WHERE bin_id = ${newBinQuery.bin_id}
-            `;
-          throw new Error("Review was not inserted");
-        }
-        await connection`
-          UPDATE trash_user
-          SET new_bins_reported_today = (new_bins_reported_today - 1)
-          WHERE username=${reporting_user}
-        `;
-        console.log("New trashbin added successfully!");
+        await connection.begin(async (tx) => {
+          const [newBin] = await tx`
+            INSERT INTO trashbin (location, type, status, reporting_user)
+            SELECT
+              ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
+              (SELECT type_id FROM bin_type WHERE type=${type}),
+              (SELECT status_id FROM bin_status WHERE status='Active'),
+              (SELECT user_id FROM trash_user WHERE username=${reporting_user})
+            RETURNING bin_id
+          `;
+          if (!newBin) throw new Error("Nothing was inserted");
+
+          // first review: spends one review counter
+          await insertBinReview(tx, newBin.bin_id, reporting_user, state);
+
+          // spends one new-bin counter
+          const [spent] = await tx`
+            UPDATE trash_user
+            SET new_bins_reported_today = new_bins_reported_today - 1
+            WHERE username=${reporting_user} AND new_bins_reported_today > 0
+            RETURNING user_id
+          `;
+          if (!spent) throw new Error("NEW_BIN_LIMIT_REACHED");
+        });
         advice = "New trashbin added successfully!";
-      } catch (e) {
-        console.error("Report new bin failed:", e);
-        advice = "Something went wrong";
+      } catch (e: any) {
+        if (e.message === "NEW_BIN_LIMIT_REACHED") {
+          advice = "You reached your daily limit for new bins report";
+        } else if (e.message === "REVIEW_LIMIT_REACHED") {
+          advice = "You reached your daily limit for bins reviews";
+        } else {
+          console.error("Report new bin failed:", e);
+          advice = "Something went wrong";
+        }
       }
-      // Bin exists but is inactive
-    } else {
+    } else { // Bin exists but is inactive
       //checking first if the bin is already in the db with status "Inactive"
       const [binStat] = await connection`
         SELECT bs.status
@@ -154,55 +156,50 @@ export async function getNearBinsPosition(usr_long: number, usr_lat: number, rad
 }
 
 // This function must check first the user's daily limits, second if the user is near the bin and then if that is true it should insert the record into the db
-export async function reviewBin(bin_long: number, bin_lat: number, type:string, reviewing_user: string, reported_state: string) {
+export async function reviewBin(bin_long: number, bin_lat: number, type: string, reviewing_user: string, reported_state: string) {
   const [check] = await connection`
-    SELECT bins_reported_today
-    FROM trash_user
-    WHERE username=${reviewing_user}
+    SELECT bins_reported_today FROM trash_user WHERE username=${reviewing_user}
   `;
-  let advice = "empty";
-  if (!check) {
-    advice = "No user found";
-  } else if (check.bins_reported_today === 0) {
-    console.log("You reached your daily limit for bins reviews");
-    advice = "You reached your daily limit for bins reviews";
-  } else {
-    try {
-      const bin = await getBinID(bin_long, bin_lat, type);
-      if (!bin) {
-        throw new Error("Cannot find bin");
-      }
-      const [query] = await connection`
-        INSERT INTO bin_review (reviewed_bin, reviewing_user, reported_state)
-        SELECT
-          ${bin.bin_id}::int,
-          (SELECT user_id FROM trash_user WHERE username=${reviewing_user}),
-          (SELECT state_id FROM bin_state WHERE state=${reported_state})
-        RETURNING bin_rev_id, reviewed_at
-      `
+  if (!check) return "No user found";
+  if (check.bins_reported_today <= 0) return "You reached your daily limit for bins reviews";
 
-      // In this case the field reviewed_at is not inserted manually cause in the schema the field is set to DEFAULT now()
-      if (!query) {
-        throw new Error("Nothing was inserted");
-      }
-      await connection`
-        UPDATE trash_user
-        SET bins_reported_today = (bins_reported_today - 1)
-        WHERE username=${reviewing_user}
-      `;
-      console.log("Trashbin reviewed successfully!");
-      advice = "Trashbin reviewed successfully!";
+  try {
+    const bin = await getBinID(bin_long, bin_lat, type);
+    if (!bin) throw new Error("Cannot find bin");
 
-    } catch (e) {
-      console.error("Review bin failed:", e);
-      advice = "Something went wrong";
-    }
+    await connection.begin((tx) => insertBinReview(tx, bin.bin_id, reviewing_user, reported_state));
+    return "Trashbin reviewed successfully!";
+  } catch (e: any) {
+    if (e.message === "REVIEW_LIMIT_REACHED") return "You reached your daily limit for bins reviews";
+    console.error("Review bin failed:", e);
+    return "Something went wrong";
   }
-  return advice;
 }
 
-// TODO: The user can only voce a review once (shoulf the user need to change its vote?)
-// Increase the "useful\bot_useful" counters of a given bin review
+// Does the writes and throws on any problem. The caller decides the transaction.
+// Heper function used in reviewBin() and reportNewBin()
+async function insertBinReview(db: Db, binId: number, reviewing_user: string, reported_state: string) {
+  const [review] = await db`
+    INSERT INTO bin_review (reviewed_bin, reviewing_user, reported_state)
+    SELECT
+      ${binId}::int,
+      (SELECT user_id FROM trash_user WHERE username=${reviewing_user}),
+      (SELECT state_id FROM bin_state WHERE state=${reported_state})
+    RETURNING bin_rev_id
+  `;
+  if (!review) throw new Error("Review was not inserted");
+
+  const [spent] = await db`
+    UPDATE trash_user
+    SET bins_reported_today = bins_reported_today - 1
+    WHERE username=${reviewing_user} AND bins_reported_today > 0
+    RETURNING user_id
+  `;
+  if (!spent) throw new Error("REVIEW_LIMIT_REACHED");
+}
+
+// TODO: The user can only vote a review once (should the user need to change its vote?)
+// Increase the "useful\not_useful" counters of a given bin review
 // if 'vote' is true the user found the review useful, otherwise if 'vote' is false the user found the review not useful
 export async function reviewFeedback(bin_long: number, bin_lat: number, bin_type: string, author: string, voter: string, vote: boolean, date_time: Date) {
   const revId = await getBinRevID(bin_long, bin_lat, bin_type, author, date_time);
@@ -214,6 +211,20 @@ export async function reviewFeedback(bin_long: number, bin_lat: number, bin_type
   try {
       // Transaction aware query execution
       authorId = await connection.begin(async (tx) => {
+
+        // The user can give one feedback every minute, this process is used to slown down spam
+        const [check] = await tx`
+          SELECT (submitted_at < now() - INTERVAL '1 minute') AS can_vote -- Is older than one minute?
+          FROM bin_review_feedback
+          WHERE voter = (SELECT user_id FROM trash_user WHERE username = ${voter})
+          ORDER BY submitted_at DESC
+          LIMIT 1
+        `;
+        // We don't check if the query returns nothing, because that would mean that the user never gave a feedback
+        if (check && !check.can_vote) {
+          throw new Error("FEEDBACK_TOO_SOON");
+        }
+
         const [feedback] = await tx`
           INSERT INTO bin_review_feedback (bin_review_id, voter, useful)
           SELECT ${revId}::int, u.user_id, ${vote}::boolean
@@ -242,6 +253,9 @@ export async function reviewFeedback(bin_long: number, bin_lat: number, bin_type
     } catch (e: any) {
       if (e.message === "NOT_ALLOWED") {
         return "User already voted, or not allowed";
+      }
+      if (e.message === "FEEDBACK_TOO_SOON") {
+        return "User already gave a feedback less than one minute ago";
       }
       console.error("Vote failed:", e);
       return "Unable to update useful counter";
@@ -457,44 +471,49 @@ export async function reviewUser(title: string, body: string, vote: number, revi
     `;
     if (!check) {
       advice = "No user found";
-    } else if (check.users_reviewed_today === 0) {
+    } else if (check.users_reviewed_today <= 0) {
       console.log("You reached your daily limit for users reviews");
       advice = "You reached your daily limit for users reviews";
     } else {
       try {
-        const [query] = await connection`
-          INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
-          SELECT
-            ${title}::TEXT,
-            ${body}::TEXT,
-            ${vote}::NUMERIC(5, 4),
-            (SELECT user_id FROM trash_user WHERE username=${reviewed_user}),
-            (SELECT user_id FROM trash_user WHERE username=${reviewing_user})
-          RETURNING user_rev_id, date_time, reviewed_user
-        `;
-        // In this case the field date_time is not inserted manually cause in the schema the field is set to DEFAULT now()
-        if (!query) {
-          throw new Error("Nothing was inserted");
-        }
-        await connection`
-          UPDATE trash_user
-          SET users_reviewed_today = (users_reviewed_today - 1)
-          WHERE username=${reviewing_user}
-        `;
+        const reviewedId = await connection.begin(async (tx) => {
+          const [query] = await tx`
+            INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
+            SELECT
+              ${title}::TEXT,
+              ${body}::TEXT,
+              ${vote}::NUMERIC(5, 4),
+              (SELECT user_id FROM trash_user WHERE username=${reviewed_user}),
+              (SELECT user_id FROM trash_user WHERE username=${reviewing_user})
+            RETURNING reviewed_user
+          `;
+          if (!query) throw new Error("Nothing was inserted");
 
-        // The reviewed user's score depends on the votes they receive, so recompute it.
-        // Own try/catch: a rank error must not turn a saved review into a failure.
+          const [spent] = await tx`
+            UPDATE trash_user
+            SET users_reviewed_today = users_reviewed_today - 1
+            WHERE username=${reviewing_user} AND users_reviewed_today > 0
+            RETURNING user_id
+          `;
+          if (!spent) throw new Error("USER_REVIEW_LIMIT_REACHED");
+
+          return query.reviewed_user;
+        });
+
+        // After the commit: a rank error must not undo a saved review
         try {
-          await computeUserRank(query.reviewed_user);
+          await computeUserRank(reviewedId);
         } catch (e) {
           console.error("Rank update failed:", e);
         }
-
-        console.log("User reviewed successfully!");
         advice = "User reviewed successfully!";
-      } catch (e) {
-        console.error("Review user failed: ", e);
-        advice = "Something went wrong";
+      } catch (e: any) {
+        if (e.message === "USER_REVIEW_LIMIT_REACHED") {
+          advice = "You reached your daily limit for users reviews";
+        } else {
+          console.error("Review user failed: ", e);
+          advice = "Something went wrong";
+        }
       }
     }
   }

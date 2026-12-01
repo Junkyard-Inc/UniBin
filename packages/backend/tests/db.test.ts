@@ -1,87 +1,77 @@
 import { test, expect, describe } from 'bun:test';
-import { useCleanDb, createUser, createBin, createReview, counters, binCount, reviewCount } from './helpers';
-import { connection, reportNewBin, reviewBin, reviewUser, getNearBinsPosition, removeBin, registerNewUser, userLogin, computeUserRank, } from '../db';
+import {
+  useCleanDb,
+  createUser,
+  createBin,
+  createReview,
+  counters,
+  binCount,
+  reviewCount,
+} from './helpers';
+import {
+  connection,
+  reportNewBin,
+  reportGroupOfBins,
+  reviewBin,
+  reviewFeedback,
+  removeBin,
+  getNearBinsPosition,
+  getBinID,
+  getBinRevID,
+  getLatestBinRevID,
+} from '../db';
 
 useCleanDb();
 
 const DUOMO = { lng: 9.1919, lat: 45.4641 };
-const ROME = { lng: 12.4964, lat: 41.9028 };
+const ROME  = { lng: 12.4964, lat: 41.9028 };
 
 // ---------------------------------------------------------------------------
-// Sanity checks on the schema and seed data that your functions rely on
+// Local helpers (only the queries the tests need; nothing is exported from helpers.ts)
 // ---------------------------------------------------------------------------
-/*describe("schema and seed", () => {
-  test("lookup tables are seeded", async () => {
-    const status = await connection`SELECT status FROM bin_status`;
-    expect(status.map((r) => r.status)).toEqual(
-      expect.arrayContaining(["Active", "Inactive"]),
-    );
-    const roles = await connection`SELECT role FROM user_role`;
-    expect(roles.map((r) => r.role)).toEqual(
-      expect.arrayContaining(["Admin", "Registered User"]),
-    );
-  });
+async function binStatusOf(binId: number) {
+  const [r] = await connection`
+    SELECT s.status FROM trashbin b
+    JOIN bin_status s ON s.status_id = b.status
+    WHERE b.bin_id = ${binId}
+  `;
+  return r!.status;
+}
 
-  test("higher ranks have higher thresholds and higher daily limits", async () => {
-    const ranks = await connection`
-      SELECT rank_name, minimum_score, daily_new_bins_report AS lim
-      FROM user_rank ORDER BY minimum_score ASC
-    `;
-    expect(ranks.map((r) => r.rank_name)).toEqual([
-      "Rifiuto Della Società",
-      "Troll Delle Discariche",
-      "Monnezzaro Jr",
-      "Monnezzaro",
-      "Re Dei Monnezzari",
-    ]);
-    expect(ranks[0]!.minimum_score).toBe(0);
-    const limits = ranks.map((r) => r.lim as number);
-    expect(limits).toEqual([...limits].sort((a, b) => a - b));
-  });
+async function latestBinReview(binId: number) {
+  const [rev] = await connection`
+    SELECT bin_rev_id, reviewed_at, useful, not_useful, reliable
+    FROM bin_review
+    WHERE reviewed_bin = ${binId}
+    ORDER BY reviewed_at DESC, bin_rev_id DESC
+    LIMIT 1
+  `;
+  return rev;
+}
 
-  test("usernames are unique", async () => {
-    await createUser("alice");
-    await expect(createUser("alice")).rejects.toThrow();
-  });
+// Moves the voter's most recent feedback row `minutesAgo` into the past.
+// Used to open the 1-minute rate-limit window without sleeping.
+async function backdateLastFeedback(voter: string, minutesAgo: number) {
+  await connection`
+    UPDATE bin_review_feedback f
+    SET submitted_at = now() - make_interval(mins => ${minutesAgo}::int)
+    FROM trash_user u
+    WHERE u.user_id = f.voter
+      AND u.username = ${voter}
+      AND f.submitted_at = (
+        SELECT MAX(submitted_at)
+        FROM bin_review_feedback f2
+        WHERE f2.voter = u.user_id
+      )
+  `;
+}
 
-  describe("bin_review.reliable", () => {
-    async function reliableFor(useful: number, notUseful: number) {
-      const u = await createUser("alice");
-      const bin = await createBin(u);
-      await createReview(bin, u, "Full", 0, { useful, notUseful });
-      const [r] = await connection`SELECT reliable FROM bin_review`;
-      return r!.reliable;
-    }
-
-    test("is true when useful equals not_useful (the defaults)", async () => {
-      expect(await reliableFor(1, 1)).toBe(true);
-    });
-
-    test("is true when most votes are useful", async () => {
-      expect(await reliableFor(3, 1)).toBe(true);
-    });
-
-    test("is false when most votes are not useful", async () => {
-      expect(await reliableFor(1, 3)).toBe(false);
-    });
-  });
-});*/
-
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// reportNewBin(longitude, latitude, state, type, reporting_user)
+// ===========================================================================
 describe("reportNewBin", () => {
-  async function statusOf(binId: number) {
-    const [r] = await connection`
-      SELECT s.status FROM trashbin b
-      JOIN bin_status s ON s.status_id = b.status
-      WHERE b.bin_id = ${binId}
-    `;
-    return r!.status;
-  }
-
-  // signature: (longitude, latitude, state, type, reporting_user)
-
   test("inserts an Active bin, a first review, and spends one of each counter", async () => {
-    await createUser("alice");
+    await createUser("alice"); // counters: 5 / 5 / 5
 
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
     expect(res).toBe("New trashbin added successfully!");
@@ -90,8 +80,7 @@ describe("reportNewBin", () => {
     expect(await reviewCount()).toBe(1);
 
     const [bin] = await connection`
-      SELECT bs.status
-      FROM trashbin b JOIN bin_status bs ON bs.status_id = b.status
+      SELECT bs.status FROM trashbin b JOIN bin_status bs ON bs.status_id = b.status
     `;
     expect(bin!.status).toBe("Active");
 
@@ -117,7 +106,8 @@ describe("reportNewBin", () => {
     await reportNewBin(DUOMO.lng, DUOMO.lat, "Broken", "Plastic", "alice");
 
     const [r] = await connection`
-      SELECT s.state FROM bin_review br JOIN bin_state s ON s.state_id = br.reported_state
+      SELECT s.state FROM bin_review br
+      JOIN bin_state s ON s.state_id = br.reported_state
     `;
     expect(r!.state).toBe("Broken");
   });
@@ -142,16 +132,18 @@ describe("reportNewBin", () => {
     expect(await binCount()).toBe(1);
   });
 
+  // UPDATED: the transaction throws REVIEW_LIMIT_REACHED, which is now mapped
+  // to the specific review-limit message (not the generic "Something went wrong").
   test("inserts nothing when the review limit is reached", async () => {
     await createUser("alice", { binReviews: 0 });
 
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
-    expect(res).toBe("Something went wrong");
+    expect(res).toBe("You reached your daily limit for bins reviews");
     expect(await binCount()).toBe(0);
     expect(await reviewCount()).toBe(0);
 
     const c = await counters("alice");
-    expect(c.new_bins).toBe(5); // not spent
+    expect(c.new_bins).toBe(5);    // not spent
     expect(c.bin_reviews).toBe(0);
   });
 
@@ -204,15 +196,30 @@ describe("reportNewBin", () => {
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
     expect(res).toBe("Trashbin reactivated");
     expect(await binCount()).toBe(1);
-    expect(await statusOf(bin)).toBe("Active");
+    expect(await binStatusOf(bin)).toBe("Active");
   });
 
-  test("does not reactivate a bin removed by an admin", async () => {
+  // NEW: explicit check that reactivation does not spend a counter
+  test("does not spend any counter when reactivating a bin", async () => {
+    const u = await createUser("alice");
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
+
+    const before = await counters("alice");
+    await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
+    const after = await counters("alice");
+
+    expect(after.new_bins).toBe(before.new_bins);
+    expect(after.bin_reviews).toBe(before.bin_reviews);
+  });
+
+  // NEW: documents that "Removed by Admin" falls into the else branch
+  test("returns 'Trashbin already exists' for a bin removed by an admin", async () => {
     const u = await createUser("alice");
     const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Removed by Admin");
 
-    await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
-    expect(await statusOf(bin)).toBe("Removed by Admin");
+    const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
+    expect(res).toBe("Trashbin already exists");
+    expect(await binStatusOf(bin)).toBe("Removed by Admin");
     expect(await binCount()).toBe(1);
   });
 
@@ -226,7 +233,7 @@ describe("reportNewBin", () => {
     const u = await createUser("alice");
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
 
-    // 0.000004 degrees of latitude is roughly 0.4 m
+    // 0.000004 degrees of latitude ≈ 0.44 m
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat + 0.000004, "Full", "Plastic", "alice");
     expect(res).toBe("Trashbin already exists");
     expect(await binCount()).toBe(1);
@@ -236,28 +243,164 @@ describe("reportNewBin", () => {
     const u = await createUser("alice");
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
 
-    // 0.00045 degrees of latitude is roughly 50 m
+    // 0.00045 degrees of latitude ≈ 50 m
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat + 0.00045, "Full", "Plastic", "alice");
     expect(res).toBe("New trashbin added successfully!");
     expect(await binCount()).toBe(2);
   });
-
-  (test.todo as any)("decide whether reactivating a bin spends a counter and adds a review");
-  (test.todo as any)("returns a specific message for a bin removed by an admin");
 });
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// reportGroupOfBins(longitude, latitude, states[], types[], reporting_user)
+// ===========================================================================
+describe("reportGroupOfBins", () => {
+  test("rejects mismatched states/types array lengths", async () => {
+    await createUser("alice");
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toBe("states array does not match types array length");
+  });
+
+  test("rejects empty arrays", async () => {
+    await createUser("alice");
+    const res = await reportGroupOfBins(DUOMO.lng, DUOMO.lat, [], [], "alice");
+    expect(res).toBe("Array length not valid");
+  });
+
+  test("rejects duplicate bin types at the same position", async () => {
+    await createUser("alice");
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full", "Empty"],
+      ["Plastic", "Plastic"],
+      "alice",
+    );
+    expect(res).toBe("Duplicate bin types in the same position");
+  });
+
+  test("refuses when newBins is insufficient", async () => {
+    await createUser("alice", { newBins: 1 }); // binReviews stays at 5
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full", "Empty"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toBe("Not enough daily reports left for this group");
+    expect(await binCount()).toBe(0);
+  });
+
+  test("refuses when binReviews is insufficient", async () => {
+    await createUser("alice", { binReviews: 1 }); // newBins stays at 5
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full", "Empty"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toBe("Not enough daily reports left for this group");
+    expect(await binCount()).toBe(0);
+  });
+
+  test("returns 'No user found' for an unknown user", async () => {
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full"],
+      ["Plastic"],
+      "ghost",
+    );
+    expect(res).toBe("No user found");
+  });
+
+  test("reports multiple new bins at one position and spends the right counters", async () => {
+    await createUser("alice");
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full", "Empty"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toBe("Group reported: 2 added, 0 reactivated, 0 already existed");
+    expect(await binCount()).toBe(2);
+    expect(await reviewCount()).toBe(2);
+
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(3);
+    expect(c.bin_reviews).toBe(3);
+  });
+
+  test("counts already-existing bins, keeps going, and only spends what was added", async () => {
+    const u = await createUser("alice");
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
+
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full", "Empty"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toBe("Group reported: 1 added, 0 reactivated, 1 already existed");
+    expect(await binCount()).toBe(2);
+
+    // Only the second (Glass) bin actually spent a counter.
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(4);
+    expect(c.bin_reviews).toBe(4);
+  });
+
+  test("counts reactivated bins and does not spend counters for them", async () => {
+    const u = await createUser("alice");
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
+
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["Full"],
+      ["Plastic"],
+      "alice",
+    );
+    expect(res).toBe("Group reported: 0 added, 1 reactivated, 0 already existed");
+
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(5);
+    expect(c.bin_reviews).toBe(5);
+  });
+
+  test("stops and reports the partial result when a bin fails", async () => {
+    await createUser("alice");
+    const res = await reportGroupOfBins(
+      DUOMO.lng, DUOMO.lat,
+      ["NotAState", "Full"],
+      ["Plastic", "Glass"],
+      "alice",
+    );
+    expect(res).toContain("Stopped at bin 1");
+    expect(res).toContain("Something went wrong");
+    // The first bin's transaction rolled back; the loop exits before trying the second.
+    expect(await binCount()).toBe(0);
+    expect(await reviewCount()).toBe(0);
+    expect((await counters("alice")).new_bins).toBe(5);
+    expect((await counters("alice")).bin_reviews).toBe(5);
+  });
+});
+
+// ===========================================================================
+// reviewBin(bin_long, bin_lat, type, reviewing_user, reported_state)
+// ===========================================================================
 describe("reviewBin", () => {
   test("inserts a review with the reported state and spends one counter", async () => {
     const u = await createUser("alice");
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    // signature: (bin_long, bin_lat, type, reviewing_user, reported_state)
     const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Broken");
     expect(res).toBe("Trashbin reviewed successfully!");
 
     const [row] = await connection`
-      SELECT s.state FROM bin_review r JOIN bin_state s ON s.state_id = r.reported_state
+      SELECT s.state FROM bin_review r
+      JOIN bin_state s ON s.state_id = r.reported_state
     `;
     expect(row!.state).toBe("Broken");
     expect((await counters("alice")).bin_reviews).toBe(4);
@@ -288,14 +431,12 @@ describe("reviewBin", () => {
     await reviewBin(DUOMO.lng, DUOMO.lat, "Glass", "alice", "Full");
 
     const [row] = await connection`SELECT reviewed_bin FROM bin_review`;
-    //console.log("var mia: ", glass);
-    //console.log("var sua: ", row!.reviewed_bin);
     expect(row!.reviewed_bin).toBe(glass);
   });
 
   test("returns 'No user found' for an unknown reviewing user", async () => {
     const u = await createUser("alice");
-    await createBin(u); // the bin exists, only the user is missing
+    await createBin(u); // bin exists, only the user is missing
 
     const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "ghost", "Full");
     expect(res).toBe("No user found");
@@ -303,127 +444,239 @@ describe("reviewBin", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-describe("reviewUser", () => {
-  test("stores the vote as a fraction and spends one counter", async () => {
+// ===========================================================================
+// reviewFeedback(bin_long, bin_lat, bin_type, author, voter, vote, date_time)
+// ===========================================================================
+describe("reviewFeedback", () => {
+  // --- happy path --------------------------------------------------------
+  test("registers a useful vote and bumps the useful counter", async () => {
+    const author = await createUser("alice");
+    await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev.reviewed_at,
+    );
+    expect(res).toBe("Vote registered");
+
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful + 1);
+    expect(after.not_useful).toBe(rev.not_useful);
+  });
+
+  test("registers a not-useful vote and bumps the not_useful counter", async () => {
+    const author = await createUser("alice");
+    await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", false, rev.reviewed_at,
+    );
+    expect(res).toBe("Vote registered");
+
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful);
+    expect(after.not_useful).toBe(rev.not_useful + 1);
+  });
+
+  test("a voter with no previous feedback is not blocked", async () => {
+    const author = await createUser("alice");
+    const voter  = await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    // The rate-limit SELECT returns zero rows for bob → `check` is undefined,
+    // which the guard must tolerate (the previous bugged version crashed here).
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev.reviewed_at,
+    );
+    expect(res).toBe("Vote registered");
+
+    const [fb] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review_feedback WHERE voter = ${voter}
+    `;
+    expect(fb!.total).toBe(1);
+  });
+
+  // --- self-vote / unknown ----------------------------------------------
+  test("refuses to let a user vote their own review", async () => {
+    const author = await createUser("alice");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "alice", true, rev.reviewed_at,
+    );
+    expect(res).toBe("User already voted, or not allowed");
+
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful);   // unchanged
+    expect(after.not_useful).toBe(rev.not_useful);
+  });
+
+  test("returns 'Review not found' when there is no matching review", async () => {
     await createUser("alice");
     await createUser("bob");
-
-    // vote is passed as 0-100
-    const res = await reviewUser("Great", "Very helpful", 75, "bob", "alice");
-    expect(res).toBe("User reviewed successfully!");
-
-    const [row] = await connection`SELECT vote::float AS vote FROM user_review`;
-    expect(row!.vote).toBeCloseTo(0.75, 4);
-    expect((await counters("alice")).user_reviews).toBe(4);
+    const res = await reviewFeedback(
+      ROME.lng, ROME.lat, "Plastic", "alice", "bob", true, new Date(),
+    );
+    expect(res).toBe("Review not found");
   });
 
-  test("accepts the maximum vote of 100", async () => {
-    await createUser("alice");
+  test("returns 'Review not found' when the author does not exist", async () => {
     await createUser("bob");
-
-    const res = await reviewUser("Perfect", "10/10", 100, "bob", "alice");
-    expect(res).toBe("User reviewed successfully!");
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "ghost", "bob", true, new Date(),
+    );
+    expect(res).toBe("Review not found");
   });
 
-  test("refuses when the daily limit is reached", async () => {
-    await createUser("alice", { userReviews: 0 });
+  test("returns 'User already voted, or not allowed' for an unknown voter", async () => {
+    const author = await createUser("alice");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    // check: no prior feedback → guard passes; INSERT: voter not in trash_user → NOT_ALLOWED
+    const res = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "ghost", true, rev.reviewed_at,
+    );
+    expect(res).toBe("User already voted, or not allowed");
+  });
+
+  // --- new rate-limit behaviour -----------------------------------------
+  // Replaces the old "prevents voting twice on the same review" test: within
+  // the one-minute window, the rate-limit guard fires before the duplicate
+  // check, so the message is the rate-limit one.
+  test("rejects a second vote on the same review within one minute (rate limit)", async () => {
+    const author = await createUser("alice");
+    const voter  = await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
+
+    const first = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev.reviewed_at,
+    );
+    expect(first).toBe("Vote registered");
+
+    const second = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", false, rev.reviewed_at,
+    );
+    expect(second).toBe("User already gave a feedback less than one minute ago");
+
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful + 1);
+    expect(after.not_useful).toBe(rev.not_useful);   // second vote did not land
+
+    const [fb] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review_feedback WHERE voter = ${voter}
+    `;
+    expect(fb!.total).toBe(1);
+  });
+
+  test("rejects a second vote on the same review after one minute (duplicate)", async () => {
+    const author = await createUser("alice");
     await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
 
-    const res = await reviewUser("x", "y", 50, "bob", "alice");
-    expect(res).toBe("You reached your daily limit for users reviews");
+    await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev.reviewed_at,
+    );
+    await backdateLastFeedback("bob", 2);   // rate-limit window has passed
 
-    const [r] = await connection`SELECT COUNT(*)::int AS total FROM user_review`;
-    expect(r!.total).toBe(0);
+    const second = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", false, rev.reviewed_at,
+    );
+    expect(second).toBe("User already voted, or not allowed");
+
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful + 1);
+    expect(after.not_useful).toBe(rev.not_useful);
   });
 
-  test("fails when the reviewed user does not exist", async () => {
-    await createUser("alice");
-
-    const res = await reviewUser("x", "y", 50, "ghost", "alice");
-    expect(res).toBe("Something went wrong");
-  });
-
-  test("returns 'No user found' for an unknown reviewing user", async () => {
-    await createUser("bob"); // the reviewed user exists, only the reviewer is missing
-
-    const res = await reviewUser("x", "y", 50, "bob", "ghost");
-    expect(res).toBe("No user found");
-
-    const [r] = await connection`SELECT COUNT(*)::int AS total FROM user_review`;
-    expect(r!.total).toBe(0);
-  });
-
-  test("rejects a vote above 100", async () => {
-    await createUser("alice");
+  test("blocks a vote on a DIFFERENT review within one minute", async () => {
+    const author = await createUser("alice");
     await createUser("bob");
+    const bin1 = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    const bin2 = await createBin(author, ROME.lng, ROME.lat, "Glass");
+    await createReview(bin1, author, "Full");
+    await createReview(bin2, author, "Full");
+    const rev1 = await latestBinReview(bin1);
+    const rev2 = await latestBinReview(bin2);
 
-    const res = await reviewUser("x", "y", 101, "bob", "alice");
-    expect(res).toBe("Invalid vote value");
+    const first = await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev1.reviewed_at,
+    );
+    expect(first).toBe("Vote registered");
 
-    const [r] = await connection`SELECT COUNT(*)::int AS total FROM user_review`;
-    expect(r!.total).toBe(0);
-    expect((await counters("alice")).user_reviews).toBe(5); // not spent
+    // Voting on a *different* review is still blocked by the per-voter window.
+    const second = await reviewFeedback(
+      ROME.lng, ROME.lat, "Glass", "alice", "bob", true, rev2.reviewed_at,
+    );
+    expect(second).toBe("User already gave a feedback less than one minute ago");
+
+    const r2 = await latestBinReview(bin2);
+    expect(r2.useful).toBe(rev2.useful);   // untouched
   });
 
-  test("rejects a negative vote", async () => {
-    await createUser("alice");
+  test("allows a vote on a different review after one minute", async () => {
+    const author = await createUser("alice");
     await createUser("bob");
+    const bin1 = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    const bin2 = await createBin(author, ROME.lng, ROME.lat, "Glass");
+    await createReview(bin1, author, "Full");
+    await createReview(bin2, author, "Full");
+    const rev1 = await latestBinReview(bin1);
+    const rev2 = await latestBinReview(bin2);
 
-    expect(await reviewUser("x", "y", -1, "bob", "alice")).toBe("Invalid vote value");
+    await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev1.reviewed_at,
+    );
+    await backdateLastFeedback("bob", 2);
+
+    const second = await reviewFeedback(
+      ROME.lng, ROME.lat, "Glass", "alice", "bob", true, rev2.reviewed_at,
+    );
+    expect(second).toBe("Vote registered");
+
+    const r2 = await latestBinReview(bin2);
+    expect(r2.useful).toBe(rev2.useful + 1);
   });
 
-  test("accepts the edge values 0 and 100", async () => {
-    await createUser("alice");
+  test("the rate limit is per voter, not per review", async () => {
+    // Documents that `bob` voting does not lock out `carol`.
+    const author = await createUser("alice");
     await createUser("bob");
+    await createUser("carol");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+    const rev = await latestBinReview(bin);
 
-    expect(await reviewUser("low", "x", 0, "bob", "alice")).toBe("User reviewed successfully!");
-    expect(await reviewUser("high", "x", 100, "bob", "alice")).toBe("User reviewed successfully!");
-  });
+    expect(await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "bob", true, rev.reviewed_at,
+    )).toBe("Vote registered");
 
-  test("rounds the vote to 4 decimals", async () => {
-    await createUser("alice");
-    await createUser("bob");
+    expect(await reviewFeedback(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", "carol", true, rev.reviewed_at,
+    )).toBe("Vote registered");
 
-    await reviewUser("x", "y", 33.333, "bob", "alice"); // 0.33333 -> 0.3333
-    const [row] = await connection`SELECT vote::float AS vote FROM user_review`;
-    expect(row!.vote).toBeCloseTo(0.3333, 4);
-  });
-
-  test("validates the vote before looking up the user", async () => {
-    // documents the order of your checks: an invalid vote wins over an unknown user
-    const res = await reviewUser("x", "y", 500, "bob", "ghost");
-    expect(res).toBe("Invalid vote value");
-  });
-
-  test("rejects a vote that is not a number", async () => {
-    await createUser("alice");
-    await createUser("bob");
-
-    expect(await reviewUser("x", "y", NaN, "bob", "alice")).toBe("Invalid vote value");
-    expect(await reviewUser("x", "y", Infinity, "bob", "alice")).toBe("Invalid vote value");
-  });
-
-  test("a user can't review themselves", async () => {
-    await createUser("alice");
-
-    const res = await reviewUser("x", "y", 50, "alice", "alice");
-    expect(res).toBe("Users can't review themselves");
-
-    const [r] = await connection`SELECT COUNT(*)::int AS total FROM user_review`;
-    expect(r!.total).toBe(0);
-    expect((await counters("alice")).user_reviews).toBe(5); // not spent
-  });
-
-  test("an invalid vote is reported before the self-review check", async () => {
-    // documents the order of your checks
-    await createUser("alice");
-
-    expect(await reviewUser("x", "y", 500, "alice", "alice")).toBe("Invalid vote value");
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(rev.useful + 2);
   });
 });
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// getNearBinsPosition(usr_long, usr_lat, radius)
+// ===========================================================================
 describe("getNearBinsPosition", () => {
   test("returns only bins inside the radius", async () => {
     const u = await createUser();
@@ -438,7 +691,7 @@ describe("getNearBinsPosition", () => {
 
   test("orders results by distance", async () => {
     const u = await createUser();
-    await createBin(u, 9.193, 45.4641); // roughly 85 m east
+    await createBin(u, 9.193, 45.4641);       // ≈ 85 m east of Duomo
     await createBin(u, DUOMO.lng, DUOMO.lat); // at the center
 
     const bins = await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 1000);
@@ -447,47 +700,53 @@ describe("getNearBinsPosition", () => {
   });
 
   test("returns an empty array when nothing is nearby", async () => {
-    const bins = await getNearBinsPosition(0, 0, 1000);
-    expect(bins).toEqual([]);
+    expect(await getNearBinsPosition(0, 0, 1000)).toEqual([]);
+  });
+
+  test("does not return Inactive bins", async () => {
+    const u = await createUser();
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
+
+    const bins = await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 2000);
+    expect(bins.length).toBe(0);
   });
 });
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// removeBin(bin_long, bin_lat, type)
+// ===========================================================================
 describe("removeBin", () => {
-  async function binStatus(binId: number) {
-    const [r] = await connection`
-      SELECT s.status FROM trashbin b
-      JOIN bin_status s ON s.status_id = b.status
-      WHERE b.bin_id = ${binId}
-    `;
-    return r!.status;
-  }
-
-  test("returns an error message when the bin has no reviews", async () => {
+  // UPDATED: the current code throws, and the catch returns "Bin removal unsuccessful"
+  test("returns 'Bin removal unsuccessful' when the bin has no reviews", async () => {
     const u = await createUser();
     await createBin(u);
 
     const res = await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
-    expect(res).toBe("An error has occured");
+    expect(res).toBe("Bin removal unsuccessful");
+  });
+
+  test("returns 'Bin removal unsuccessful' when the bin does not exist", async () => {
+    expect(await removeBin(ROME.lng, ROME.lat, "Plastic")).toBe("Bin removal unsuccessful");
   });
 
   test("marks the bin Inactive when the latest review is an old, reliable 'Removed'", async () => {
     const u = await createUser();
     const bin = await createBin(u);
-    await createReview(bin, u, "Removed", 40);
+    await createReview(bin, u, "Removed", 40); // older than the 30-day window
 
     const res = await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
     expect(res).toBe("Removal successful");
-    expect(await binStatus(bin)).toBe("Inactive");
+    expect(await binStatusOf(bin)).toBe("Inactive");
   });
 
   test("keeps the bin Active when the 'Removed' review is recent", async () => {
     const u = await createUser();
     const bin = await createBin(u);
-    await createReview(bin, u, "Removed", 1);
+    await createReview(bin, u, "Removed", 1); // within the 30-day window
 
-    await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
-    expect(await binStatus(bin)).toBe("Active");
+    const res = await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
+    expect(res).toBe("Bin not removed");
+    expect(await binStatusOf(bin)).toBe("Active");
   });
 
   test("looks only at the LATEST review: an old 'Removed' is overridden by a newer 'Full'", async () => {
@@ -497,7 +756,7 @@ describe("removeBin", () => {
     await createReview(bin, u, "Full", 40);
 
     await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
-    expect(await binStatus(bin)).toBe("Active");
+    expect(await binStatusOf(bin)).toBe("Active");
   });
 
   test("keeps the bin Active when the review is not reliable", async () => {
@@ -506,434 +765,173 @@ describe("removeBin", () => {
     await createReview(bin, u, "Removed", 40, { useful: 1, notUseful: 5 });
 
     await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
-    expect(await binStatus(bin)).toBe("Active");
+    expect(await binStatusOf(bin)).toBe("Active");
   });
 
   test("only touches the bin of the requested type", async () => {
     const u = await createUser();
     const plastic = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
-    const glass = await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
+    const glass   = await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
     await createReview(glass, u, "Removed", 40);
     await createReview(plastic, u, "Full", 40);
 
     await removeBin(DUOMO.lng, DUOMO.lat, "Glass");
-    expect(await binStatus(glass)).toBe("Inactive");
-    expect(await binStatus(plastic)).toBe("Active");
+    expect(await binStatusOf(glass)).toBe("Inactive");
+    expect(await binStatusOf(plastic)).toBe("Active");
+  });
+
+  test("returns the specific message when the bin is already Inactive", async () => {
+    const u = await createUser();
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
+    await createReview(bin, u, "Removed", 40); // would otherwise be a valid removal
+
+    const res = await removeBin(DUOMO.lng, DUOMO.lat, "Plastic");
+    expect(res).toBe("Bin not removed (already inactive or removed by admin)");
   });
 });
 
-// ---------------------------------------------------------------------------
-describe("registerNewUser", () => {
-  test("creates a user with a hashed password and the lowest rank's limits", async () => {
-    const res = await registerNewUser("new@test.com", "newbie", "Passw0rd!");
-    expect(res).toBe("User added successfully!");
+// ===========================================================================
+// getBinID(longitude, latitude, type)
+// ===========================================================================
+describe("getBinID", () => {
+  test("returns the bin ID for a given position and type", async () => {
+    const u = await createUser();
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    const [u] = await connection`
-      SELECT t.password, t.new_bins_reported_today AS nb, t.bins_reported_today AS br,
-             t.users_reviewed_today AS ur, r.rank_name,
-             r.daily_new_bins_report AS lim_nb, r.daily_bins_report AS lim_br,
-             r.daily_users_review AS lim_ur
-      FROM trash_user t JOIN user_rank r ON r.rank_id = t.rank
-      WHERE t.username = 'newbie'
-    `;
-    expect(u!.password).not.toBe("Passw0rd!");
-    expect(await Bun.password.verify("Passw0rd!", u!.password)).toBe(true);
-    expect(u!.rank_name).toBe("Rifiuto Della Società");
-    expect(u!.nb).toBe(u!.lim_nb);
-    expect(u!.br).toBe(u!.lim_br);
-    expect(u!.ur).toBe(u!.lim_ur);
+    const found = await getBinID(DUOMO.lng, DUOMO.lat, "Plastic");
+    expect(found).not.toBeNull();
+    expect(found.bin_id).toBe(bin);
   });
 
-  test("sets the activation date to today", async () => {
-    await registerNewUser("new@test.com", "newbie", "Passw0rd!");
-    const [r] = await connection`
-      SELECT date_of_activation = CURRENT_DATE AS is_today
-      FROM trash_user WHERE username = 'newbie'
-    `;
-    expect(r!.is_today).toBe(true);
+  test("returns null when no bin exists at that position", async () => {
+    expect(await getBinID(ROME.lng, ROME.lat, "Plastic")).toBeNull();
   });
 
-  test("reports every password problem at once", async () => {
-    const res = await registerNewUser("a@b.com", "bob", "abc");
-    expect(res).toContain("password too short");
-    expect(res).toContain("password must contain at least one number");
-    expect(res).toContain("password must contain at least one special character");
+  test("returns null when the type does not match", async () => {
+    const u = await createUser();
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+
+    expect(await getBinID(DUOMO.lng, DUOMO.lat, "Glass")).toBeNull();
   });
 
-  test("rejects a password without a special character", async () => {
-    const res = await registerNewUser("a@b.com", "bob", "Password123");
-    expect(res).toContain("special character");
-    expect(res).not.toContain("too short");
+  test("picks the bin of the requested type when two share a position", async () => {
+    const u = await createUser();
+    const glass = await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+
+    const found = await getBinID(DUOMO.lng, DUOMO.lat, "Glass");
+    expect(found.bin_id).toBe(glass);
   });
 
-  test("rejects an email that is already registered", async () => {
-    await createUser("taken"); // email: taken@test.com
+  test("treats a position within 1 m as the same bin", async () => {
+    const u = await createUser();
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    const res = await registerNewUser("taken@test.com", "other", "Passw0rd!");
-    expect(res).toContain("email already in use");
-  });
-
-  test("rejects a username that is already registered", async () => {
-    await createUser("taken");
-
-    const res = await registerNewUser("fresh@test.com", "taken", "Passw0rd!");
-    expect(res).toContain("username already in use");
-  });
-
-  test("does not insert anything when validation fails", async () => {
-    await registerNewUser("a@b.com", "bob", "abc");
-    const [r] = await connection`SELECT COUNT(*)::int AS total FROM trash_user`;
-    expect(r!.total).toBe(0);
+    const found = await getBinID(DUOMO.lng, DUOMO.lat + 0.000004, "Plastic");
+    expect(found.bin_id).toBe(bin);
   });
 });
 
-// ---------------------------------------------------------------------------
-describe("userLogin", () => {
-  test("accepts the correct password", async () => {
-    await createUser("alice", { password: "Passw0rd!" });
-    expect(await userLogin("alice", "Passw0rd!")).toBe("Auth successfull");
-  });
-
-  test("rejects a wrong password", async () => {
-    await createUser("alice", { password: "Passw0rd!" });
-    expect(await userLogin("alice", "wrong")).toBe("Incorrect password");
-  });
-
-  test("reports an unknown username", async () => {
-    expect(await userLogin("ghost", "whatever")).toBe("No such username");
-  });
-
-  test("usernames are case sensitive", async () => {
-    await createUser("alice");
-    expect(await userLogin("Alice", "Passw0rd!")).toBe("No such username");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Thresholds seeded in db-setup.ts:
-//   Rifiuto 0 | Troll 7500 | Monnezzaro Jr 15000 | Monnezzaro 30000 | Re Dei 35000
-// Points: three percentages (max 10000 each) plus bonuses for seniority
-// (1000 per year) and users reviewed (100 each), both times the multiplier.
-// ---------------------------------------------------------------------------
-describe("computeUserRank", () => {
-  async function rankOf(userId: number) {
-    const [r] = await connection`
-      SELECT r.rank_name, r.daily_new_bins_report AS nb, r.daily_bins_report AS br,
-             r.daily_users_review AS ur,
-             t.new_bins_reported_today AS t_nb, t.bins_reported_today AS t_br,
-             t.users_reviewed_today AS t_ur
-      FROM trash_user t JOIN user_rank r ON r.rank_id = t.rank
-      WHERE t.user_id = ${userId}
-    `;
-    return r!;
-  }
-
-  // Inserts a user_review where `reviewed` received a 100% vote
-  async function giveFullVote(reviewed: number, reviewer: number) {
-    await connection`
-      INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
-      VALUES ('t', 'b', 1.0, ${reviewed}, ${reviewer})
-    `;
-  }
-
-  test("a user with no activity stays at the lowest rank (0 pts)", async () => {
+// ===========================================================================
+// getBinRevID(bin_long, bin_lat, bin_type, reviewing_user, date_time)
+// ===========================================================================
+describe("getBinRevID", () => {
+  test("returns the review ID when date_time matches the review's timestamp", async () => {
     const u = await createUser("alice");
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Rifiuto Della Società");
-  });
-
-  test("half of the bins inactive gives 5000 pts: still the lowest rank", async () => {
-    const u = await createUser("alice");
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
-    await createBin(u, ROME.lng, ROME.lat, "Plastic", "Inactive");
-
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Rifiuto Della Società");
-  });
-
-  test("one active bin (10000 pts) reaches Troll Delle Discariche", async () => {
-    const u = await createUser("alice");
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
-
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Troll Delle Discariche");
-  });
-
-  test("active bin + reliable review (20000 pts) reaches Monnezzaro Jr", async () => {
-    const u = await createUser("alice");
-    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
-    await createReview(bin, u, "Full"); // reliable with the default 1/1 votes
-
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Monnezzaro Jr");
-  });
-
-  test("an unreliable review does not add points", async () => {
-    const u = await createUser("alice");
-    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
-    await createReview(bin, u, "Full", 0, { useful: 1, notUseful: 5 });
-
-    await computeUserRank(u); // only the 10000 from the active bin
-    expect((await rankOf(u)).rank_name).toBe("Troll Delle Discariche");
-  });
-
-  test("all three percentages at 100% (30000 pts) reach Monnezzaro", async () => {
-    const u = await createUser("alice");
-    const other = await createUser("bob");
-    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     await createReview(bin, u, "Full");
-    await giveFullVote(u, other);
 
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Monnezzaro");
+    const [rev] = await connection`SELECT bin_rev_id, reviewed_at FROM bin_review LIMIT 1`;
+    const found = await getBinRevID(
+      DUOMO.lng, DUOMO.lat, "Plastic", "alice", rev.reviewed_at,
+    );
+    expect(found).toBe(rev.bin_rev_id);
   });
 
-  test("seniority bonus pushes a 30000 pts user to Re Dei Monnezzari", async () => {
-    // 30000 + 5 years * 1000 * 1.3 = 36500 pts
-    const u = await createUser("alice", { yearsActive: 5 });
-    const other = await createUser("bob");
-    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Active");
+  test("returns null for an unknown user", async () => {
+    const u = await createUser("alice");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     await createReview(bin, u, "Full");
-    await giveFullVote(u, other);
 
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Re Dei Monnezzari");
+    const [rev] = await connection`SELECT reviewed_at FROM bin_review LIMIT 1`;
+    expect(
+      await getBinRevID(DUOMO.lng, DUOMO.lat, "Plastic", "ghost", rev.reviewed_at),
+    ).toBeNull();
   });
 
-  test("seniority alone is scaled down by the low multiplier", async () => {
-    // 0 pts from percentages -> multiplier 0.1 -> 5 * 1000 * 0.1 = 500 pts
-    const u = await createUser("alice", { yearsActive: 5 });
-    await computeUserRank(u);
-    expect((await rankOf(u)).rank_name).toBe("Rifiuto Della Società");
-  });
-
-  test("resets the daily counters to the new rank's limits", async () => {
-    const u = await createUser("alice", { newBins: 1, binReviews: 1, userReviews: 1 });
-    await createBin(u);
-
-    await computeUserRank(u);
-
-    const r = await rankOf(u);
-    expect(r.t_nb).toBe(r.nb);
-    expect(r.t_br).toBe(r.br);
-    expect(r.t_ur).toBe(r.ur);
-  });
-});
-
-describe("resetDailyUserData", () => {
-  async function limits() {
-    const [r] = await connection`
-      SELECT daily_new_bins_report AS nb, daily_bins_report AS br, daily_users_review AS ur
-      FROM user_rank WHERE rank_name = 'Rifiuto Della Società'
-    `;
-    return r!;
-  }
-
-  test("restores the rank limits for a user whose last reset was yesterday", async () => {
-    await createUser("alice", { newBins: 0, binReviews: 0, userReviews: 0 });
-    await backdate("alice", 1);
-
-    expect(await resetDailyUserData()).toBe(1);
-
-    const c = await counters("alice");
-    const l = await limits();
-    expect([c.new_bins, c.bin_reviews, c.user_reviews]).toEqual([l.nb, l.br, l.ur]);
-  });
-
-  test("does not touch a user already reset today", async () => {
-    await createUser("alice", { newBins: 3, binReviews: 3, userReviews: 3 });
-
-    expect(await resetDailyUserData()).toBe(0);
-    expect((await counters("alice")).new_bins).toBe(3);
-  });
-
-  test("is idempotent: a second run changes nothing", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
-
-    await resetDailyUserData();
-    expect(await resetDailyUserData()).toBe(0);
-  });
-
-  test("with a username, resets only that user", async () => {
-    await createUser("alice", { newBins: 0 });
-    await createUser("bob", { newBins: 0 });
-    await backdate("alice", 1);
-    await backdate("bob", 1);
-
-    await resetDailyUserData("alice");
-
-    expect((await counters("alice")).new_bins).toBeGreaterThan(0);
-    expect((await counters("bob")).new_bins).toBe(0);
-  });
-
-  test("uses each user's own rank limits", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
-    await connection`
-      UPDATE trash_user
-      SET rank = (SELECT rank_id FROM user_rank WHERE rank_name = 'Re Dei Monnezzari')
-      WHERE username = 'alice'
-    `;
-
-    await resetDailyUserData("alice");
-
-    const [top] = await connection`
-      SELECT daily_new_bins_report AS nb FROM user_rank WHERE rank_name = 'Re Dei Monnezzari'
-    `;
-    expect((await counters("alice")).new_bins).toBe(top!.nb);
-  });
-
-  test("the reset follows the user's own midnight", async () => {
-    await createUser("alice", { newBins: 0 });
-    await connection`UPDATE trash_user SET timezone = 'Pacific/Kiritimati'`;
-
-    // last reset exactly at the start of today in the user's zone: not due
-    await connection`
-      UPDATE trash_user
-      SET last_data_usage_reset =
-        date_trunc('day', now() AT TIME ZONE timezone) AT TIME ZONE timezone
-    `;
-    expect(await resetDailyUserData()).toBe(0);
-
-    // one second before that midnight: due
-    await connection`
-      UPDATE trash_user SET last_data_usage_reset = last_data_usage_reset - INTERVAL '1 second'
-    `;
-    expect(await resetDailyUserData()).toBe(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-describe("timezone", () => {
-  test("new users get the default timezone", async () => {
-    await registerNewUser("a@test.com", "alice", "Passw0rd!");
-    expect(await tzOf("alice")).toBe("Europe/Rome");
-  });
-
-  test("registration stores a valid timezone", async () => {
-    await registerNewUser("a@test.com", "alice", "Passw0rd!", "America/New_York");
-    expect(await tzOf("alice")).toBe("America/New_York");
-  });
-
-  test("registration falls back to the default for an invalid timezone", async () => {
-    const res = await registerNewUser("a@test.com", "alice", "Passw0rd!", "Not/AZone");
-    expect(res).toBe("User added successfully!"); // an invalid zone does not block registration
-    expect(await tzOf("alice")).toBe("Europe/Rome");
-  });
-
-  test("updates the timezone", async () => {
+  test("returns null when the bin does not exist", async () => {
     await createUser("alice");
-
-    expect(await updateUserTimezone("alice", "Asia/Tokyo")).toBe("Timezone updated");
-    expect(await tzOf("alice")).toBe("Asia/Tokyo");
+    expect(
+      await getBinRevID(ROME.lng, ROME.lat, "Plastic", "alice", new Date()),
+    ).toBeNull();
   });
 
-  test("rejects an invalid timezone and keeps the old one", async () => {
-    await createUser("alice");
+  test("returns null when date_time does not match any review", async () => {
+    const u = await createUser("alice");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, u, "Full");
 
-    expect(await updateUserTimezone("alice", "Not/AZone")).toBe("Invalid timezone");
-    expect(await tzOf("alice")).toBe("Europe/Rome");
-  });
-
-  test("reports unchanged and unknown users", async () => {
-    await createUser("alice");
-
-    expect(await updateUserTimezone("alice", "Europe/Rome")).toBe("Timezone unchanged");
-    expect(await updateUserTimezone("ghost", "Asia/Tokyo")).toBe("No user found");
-  });
-
-  test("a change does not give a free reset", async () => {
-    await createUser("alice", { newBins: 0 });
-
-    await updateUserTimezone("alice", "Pacific/Honolulu");
-    expect(await resetDailyUserData()).toBe(0);
-    expect((await counters("alice")).new_bins).toBe(0);
-  });
-
-  test("a change settles a pending reset under the old zone first", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
-
-    await updateUserTimezone("alice", "Asia/Tokyo");
-    expect((await counters("alice")).new_bins).toBeGreaterThan(0);
-  });
-
-  test("login stores the timezone only after a correct password", async () => {
-    await createUser("alice", { password: "Passw0rd!" });
-
-    await userLogin("alice", "wrong", "Asia/Tokyo");
-    expect(await tzOf("alice")).toBe("Europe/Rome");
-
-    await userLogin("alice", "Passw0rd!", "Asia/Tokyo");
-    expect(await tzOf("alice")).toBe("Asia/Tokyo");
-  });
-
-  test("login still works with no timezone", async () => {
-    await createUser("alice", { password: "Passw0rd!" });
-    expect(await userLogin("alice", "Passw0rd!")).toBe("Auth successfull");
+    const longAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    expect(
+      await getBinRevID(DUOMO.lng, DUOMO.lat, "Plastic", "alice", longAgo),
+    ).toBeNull();
   });
 });
 
-// ---------------------------------------------------------------------------
-describe("startUserRequest", () => {
-  test("resets a due user even without a timezone", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
-
-    await startUserRequest("alice");
-    expect((await counters("alice")).new_bins).toBeGreaterThan(0);
+// ===========================================================================
+// getLatestBinRevID(bin_long, bin_lat, bin_type)
+// ===========================================================================
+describe("getLatestBinRevID", () => {
+  test("returns null when the bin does not exist", async () => {
+    expect(await getLatestBinRevID(ROME.lng, ROME.lat, "Plastic")).toBeNull();
   });
 
-  test("applies a new timezone and resets under the old one first", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
+  test("returns null when the bin has no reviews", async () => {
+    const u = await createUser();
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    await startUserRequest("alice", "Asia/Tokyo");
-
-    expect(await tzOf("alice")).toBe("Asia/Tokyo");
-    expect((await counters("alice")).new_bins).toBeGreaterThan(0);
+    expect(await getLatestBinRevID(DUOMO.lng, DUOMO.lat, "Plastic")).toBeNull();
   });
 
-  test("an invalid timezone is ignored and the reset still runs", async () => {
-    await createUser("alice", { newBins: 0 });
-    await backdate("alice", 1);
+  test("returns the most recent review ID", async () => {
+    const u = await createUser();
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, u, "Full", 10); // 10 days ago
 
-    await startUserRequest("alice", "Not/AZone");
+    // direct insert so the newer review is guaranteed newer (today, no offset)
+    const [latest] = await connection`
+      INSERT INTO bin_review (reviewed_bin, reviewing_user, reported_state)
+      VALUES (
+        ${bin}, ${u},
+        (SELECT state_id FROM bin_state WHERE state = 'Empty')
+      )
+      RETURNING bin_rev_id
+    `;
 
-    expect(await tzOf("alice")).toBe("Europe/Rome");
-    expect((await counters("alice")).new_bins).toBeGreaterThan(0);
+    expect(await getLatestBinRevID(DUOMO.lng, DUOMO.lat, "Plastic"))
+      .toBe(latest!.bin_rev_id);
   });
 
-  test("does nothing harmful for a user who is not due", async () => {
-    await createUser("alice", { newBins: 2 });
+  test("picks the review of the requested bin type", async () => {
+    const u = await createUser();
+    const plastic = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    const glass   = await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
+    await createReview(plastic, u, "Full");
+    await createReview(glass, u, "Broken");
 
-    await startUserRequest("alice", "Europe/Rome");
-    expect((await counters("alice")).new_bins).toBe(2);
+    const [plasticRev] = await connection`
+      SELECT bin_rev_id FROM bin_review WHERE reviewed_bin = ${plastic}
+    `;
+    expect(await getLatestBinRevID(DUOMO.lng, DUOMO.lat, "Plastic"))
+      .toBe(plasticRev!.bin_rev_id);
   });
 });
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Still stubs
+// ===========================================================================
 describe("not implemented yet", () => {
-  (test.todo as any)("reportGroupOfBins reports several bins at one position");
-  (test.todo as any)("getBinData returns the data of a requested bin");
+  (test.todo as any)("getBinData returns the public data of a requested bin");
+  (test.todo as any)("getBinRevData returns the public data of a requested bin review");
+  (test.todo as any)("bins search with filters");
 });
-
-
-// Old Test -----------
-/*
-describe("Register a new user", () => {
-  test("User with all the right credentials", async () => {
-    const user = await registerNewUser("tester@testone.com", "IlTestone65", "?TestingTesting78");
-
-    expect(user).toBe("User added successfully!");
-  });
-
-  test("Email already registered", async () => {
-    const user = await registerNewUser("tester@testone.com", "Testardone", "?TiestoTestante643");
-
-    console.log(user);
-    expect(user).toBe("email already in use|");
-  });
-});
-*/

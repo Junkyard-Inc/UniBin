@@ -162,8 +162,9 @@ const schema = `
     bin_review_id  INT NOT NULL REFERENCES bin_review(bin_rev_id),
     voter  INT NOT NULL REFERENCES trash_user(user_id),
     useful  BOOLEAN NOT NULL, -- If true it means useful, if false means not useful
+    submitted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
 
-    PRIMARY KEY(bin_review, voter) -- One vote per user per bin review
+    PRIMARY KEY(bin_review_id, voter) -- One vote per user per bin review
   );
   `;
 console.log("Applying schema and filling with needed data...");
