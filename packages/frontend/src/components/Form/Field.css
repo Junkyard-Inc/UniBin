@@ -1,0 +1,22 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field-label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.field-helper {
+  font-size: 0.75rem;
+  color: #5d5d5d;
+}
+
+.field-required {
+  color: #7f1919;
+}
+
+.field-error {
+  color: #7f1919;
+}

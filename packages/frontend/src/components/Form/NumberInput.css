@@ -1,0 +1,70 @@
+.number-control {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: stretch;
+  height: 2.25rem;
+  border-radius: 8px;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.number-control:focus-within {
+  box-shadow: 0 0 4px rgba(39, 135, 133, 1);
+}
+
+.number-field {
+  display: inline-flex;
+  align-items: baseline;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  padding: 8px;
+  gap: 8px;
+}
+
+.number-input {
+  background: transparent;
+  border: none;
+}
+
+.number-field .number-input,
+.number-field .number-input:focus,
+.number-field .number-input:focus-visible,
+.number-field .number-input[data-focus] {
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.number-trigger-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 100%;
+  border-left: 1px solid rgba(0, 0, 0, 0.3);
+}
+
+.number-up-btn,
+.number-down-btn {
+  flex: 1;
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  color: #585858;
+}
+.number-down-btn:hover,
+.number-up-btn:hover {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.number-up-btn {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+.number-up-btn:disabled,
+.number-down-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
