@@ -2,6 +2,12 @@ import { SQL } from "bun";
 
 export const connection = new SQL(process.env.DATABASE_URL!);
 type Db = typeof connection; // Used for the helper function insertBinReview() to avoid conflicts with connection
+type NearBin = {
+  type: string;
+  longitude: number;
+  latitude: number;
+  distance_m: number;
+};
 
 //WARN: PAY ATTENTION to SQL Injections
 
@@ -136,23 +142,6 @@ export async function reportGroupOfBins(longitude: number, latitude: number, sta
   }
 
   return `Group reported: ${added} added, ${reactivated} reactivated, ${existing} already existed`;
-}
-
-// This function must return the position of all the nearby bins given a certain radius around the user
-export async function getNearBinsPosition(usr_long: number, usr_lat: number, radius: number) {
-  // Returning an array containing longitude, latitude and distance from the position of nearby bins
-  return await connection`
-    SELECT bt.type,
-           ST_X(bn.location::geometry) AS longitude,
-           ST_Y(bn.location::geometry) AS latitude,
-           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
-    FROM trashbin bn
-    JOIN bin_type bt   ON bt.type_id = bn.type
-    JOIN bin_status bs ON bs.status_id = bn.status
-    WHERE bs.status = 'Active'
-      AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
-    ORDER BY distance_m
-  `;
 }
 
 // This function must check first the user's daily limits, second if the user is near the bin and then if that is true it should insert the record into the db
@@ -388,7 +377,7 @@ export async function removeBin(bin_long: number, bin_lat: number, type: string)
 }
 
 // Returns the trashbin ID given specific parameters
-export async function getBinID(longitude: number, latitude: number, type: string) {
+export async function getBinID(longitude: number, latitude: number, type: string): Promise<{ bin_id: number } | null> {
   const [bin] = await connection`
     SELECT bn.bin_id
     FROM trashbin bn
@@ -431,11 +420,25 @@ export async function getLatestBinRevID(bin_long: number, bin_lat: number, bin_t
     SELECT bin_rev_id
     FROM bin_review
     WHERE reviewed_bin = ${trashbin.bin_id}
-    ORDER BY reviewed_at DESC, bin_rev_id DESC
+    ORDER BY reviewed_at DESC, bin_rev_id DESC -- if two reviews share the same reviewed_at value the id tells me the real latets
     LIMIT 1
   `;
 
   return rev?.bin_rev_id ?? null;
+}
+
+// This function returns the latest bin_state stored in the latest bin review given the bin_id
+export async function getBinState(bin_id: number): Promise<string | null> {
+  const [bin_state] = await connection`
+    SELECT bs.state
+    FROM bin_state bs
+    JOIN bin_review br ON br.reported_state = bs.state_id
+    WHERE br.reviewed_bin = ${bin_id}
+    ORDER BY br.reviewed_at DESC, bin_rev_id DESC
+    LIMIT 1
+  `;
+
+  return bin_state?.state ?? null;
 }
 
 // This function returns all the public trashbin data given a specific ID
@@ -448,7 +451,67 @@ export async function getBinRevData() {
 
 }
 
-//TODO: Functions for bins search with filters
+//------------------------------------------------## Bin Search Functions ##----------------------------------------------------------
+
+// This function must return the position of all the nearby bins given a certain radius around the user
+export async function getNearBinsPosition(usr_long: number, usr_lat: number, radius: number): Promise<NearBin[] | null> {
+  // Returning an array containing longitude, latitude and distance from the position of nearby bins
+  const bins = await connection`
+    SELECT bt.type,
+           ST_X(bn.location::geometry) AS longitude,
+           ST_Y(bn.location::geometry) AS latitude,
+           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
+    FROM trashbin bn
+    JOIN bin_type bt   ON bt.type_id = bn.type
+    JOIN bin_status bs ON bs.status_id = bn.status
+    WHERE bs.status = 'Active'
+      AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
+    ORDER BY distance_m
+  `;
+
+  return bins.length > 0 ? bins : null;
+}
+
+// This function returns an array of bins in a certain area given a single bin type
+export async function searchBinsByTypeSingle(usr_long: number, usr_lat: number, radius: number, bin_type: string): Promise<NearBin[] | null> {
+  const bins = await connection`
+    SELECT bt.type,
+           ST_X(bn.location::geometry) AS longitude,
+           ST_Y(bn.location::geometry) AS latitude,
+           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
+    FROM trashbin bn
+    JOIN bin_type bt   ON bt.type_id = bn.type
+    JOIN bin_status bs ON bs.status_id = bn.status
+    WHERE bs.status = 'Active'
+      AND bt.type = ${bin_type}
+      AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
+    ORDER BY distance_m
+  `;
+
+  return bins.length > 0 ? bins : null;
+}
+
+// This function returns an array of bins in a certain area given multiple bin types
+export async function searchBinsByTypeMultiple(usr_long: number, usr_lat: number, radius: number, bin_types: string[]): Promise<NearBin[] | null> {
+  if (bin_types.length === 0) return null;
+
+  const bins = await connection`
+    SELECT bt.type,
+           ST_X(bn.location::geometry) AS longitude,
+           ST_Y(bn.location::geometry) AS latitude,
+           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
+    FROM trashbin bn
+    JOIN bin_type bt   ON bt.type_id = bn.type
+    JOIN bin_status bs ON bs.status_id = bn.status
+    WHERE bs.status = 'Active'
+      AND bt.type = ANY(${bin_types}::TEXT[])
+      AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
+    ORDER BY distance_m
+  `;
+
+  return bins.length > 0 ? bins : null;
+}
+
 
 //####################################################################################################################################
 //------------------------------------------------## User Related Functions ##--------------------------------------------------------
@@ -588,7 +651,7 @@ export async function registerNewUser(email: string, username: string, password:
     const hash = await Bun.password.hash(password); // argon2id by default
     try {
       const [query] = await connection`
-        INSERT INTO trash_user (email, username, password, rank, role, new_bins_reported_today, bins_reported_today, users_reviewed_today, timezone)
+        INSERT INTO trash_user (email, username, password, rank, role, new_bins_reported_today, bins_reported_today, users_reviewed_today, user_timezone)
         SELECT
           ${clean_email}::TEXT,
           ${username}::TEXT,
@@ -784,11 +847,11 @@ export async function computeUserRank(userID: number) {
   } else {
     return "Calculation failed";
   }
-
+  return "Calculation successful"
 }
 
 // Returns the user ID given specific parameters
-export async function getUserID(username: string) {
+export async function getUserID(username: string): Promise<{ user_id: number } | null> {
   const [user] = await connection`
       SELECT user_id
       FROM trash_user
@@ -871,8 +934,8 @@ export async function resetDailyUserData(username?: string): Promise<number> {
           last_data_usage_reset   = now()
       FROM user_rank r
       WHERE r.rank_id = u.rank
-        AND (u.last_data_usage_reset AT TIME ZONE u.timezone)::date
-            < (now() AT TIME ZONE u.timezone)::date
+        AND (u.last_data_usage_reset AT TIME ZONE u.user_timezone)::date
+            < (now() AT TIME ZONE u.user_timezone)::date
         AND (${username ?? null}::text IS NULL OR u.username = ${username ?? null})
       RETURNING u.user_id
     `;
@@ -883,16 +946,16 @@ export async function resetDailyUserData(username?: string): Promise<number> {
 // Returns a message describing the outcome.
 export async function updateUserTimezone(username: string, timezone: string) {
   const [user] = await connection`
-    SELECT timezone FROM trash_user WHERE username = ${username}
+    SELECT user_timezone FROM trash_user WHERE username = ${username}
   `;
   if (!user) return "No user found";
-  if (user.timezone === timezone) return "Timezone unchanged"; // the usual case: one query only
+  if (user.user_timezone === timezone) return "Timezone unchanged"; // the usual case: one query only
   if (!(await isValidTimezone(timezone))) return "Invalid timezone";
 
   await resetDailyUserData(username); // settle a pending reset under the OLD zone first
   await connection`
     UPDATE trash_user
-    SET timezone = ${timezone},
+    SET user_timezone = ${timezone},
         last_data_usage_reset = now()   -- no free extra reset right after switching
     WHERE username = ${username}
   `;
