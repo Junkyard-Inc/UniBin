@@ -27,7 +27,7 @@
     "packages/backend": {
       "name": "backend",
       "dependencies": {
-        "figlet": "^1.11.4",
+        "figlet": "1.11.4",
       },
       "devDependencies": {
         "@types/bun": "^1.4.2",

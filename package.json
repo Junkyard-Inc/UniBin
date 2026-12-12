@@ -5,7 +5,8 @@
   "scripts": {
     "build": "bun build",
     "start": "",
-    "test": "bun test"
+    "test": "bun test",
+    "dev:backend": "bun run --cwd packages/backend dev"
   },
   "dependencies": {
     "@ark-ui/react": "^5.40.0",
