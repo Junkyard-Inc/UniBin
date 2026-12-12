@@ -20,6 +20,6 @@
     "typescript": "^7"
   },
   "dependencies": {
-    "figlet": "^1.11.4"
+    "figlet": "^1.13.0"
   }
 }
