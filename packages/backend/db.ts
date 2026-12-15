@@ -387,7 +387,7 @@ export async function getBinID(longitude: number, latitude: number, type: string
       bn.location,
       ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
       ${bin_radius}::INT
-    ) -- Gets all the bins in that position and in a radius of one meter
+    ) -- Gets all the bins in that position and in a given radius of bin_radius meters
     ORDER BY bn.location <-> ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography -- Operand <-> returns the distance between two spatial values
     LIMIT 1
   `;
@@ -473,27 +473,9 @@ export async function getNearBinsPosition(usr_long: number, usr_lat: number, rad
   return bins.length > 0 ? bins : null;
 }
 
-// This function returns an array of bins in a certain area given a single bin type
-export async function searchBinsByTypeSingle(usr_long: number, usr_lat: number, radius: number, bin_type: string): Promise<NearBin[] | null> {
-  const bins = await connection`
-    SELECT bt.type,
-           ST_X(bn.location::geometry) AS longitude,
-           ST_Y(bn.location::geometry) AS latitude,
-           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
-    FROM trashbin bn
-    JOIN bin_type bt   ON bt.type_id = bn.type
-    JOIN bin_status bs ON bs.status_id = bn.status
-    WHERE bs.status = 'Active'
-      AND bt.type = ${bin_type}
-      AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
-    ORDER BY distance_m
-  `;
-
-  return bins.length > 0 ? bins : null;
-}
-
 // This function returns an array of bins in a certain area given multiple bin types
-export async function searchBinsByTypeMultiple(usr_long: number, usr_lat: number, radius: number, bin_types: string[]): Promise<NearBin[] | null> {
+// TO search one single type of bin just pass a string array with just one element bin_types.length = 1
+export async function searchBinsByType(usr_long: number, usr_lat: number, radius: number, bin_types: string[]): Promise<NearBin[] | null> {
   if (bin_types.length === 0) return null;
 
   const bins = await connection`
@@ -512,7 +494,6 @@ export async function searchBinsByTypeMultiple(usr_long: number, usr_lat: number
 
   return bins.length > 0 ? bins : null;
 }
-
 
 //####################################################################################################################################
 //------------------------------------------------## User Related Functions ##--------------------------------------------------------

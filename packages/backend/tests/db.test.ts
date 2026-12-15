@@ -20,8 +20,7 @@ import {
   getBinRevID,
   getLatestBinRevID,
   getBinState,
-  searchBinsByTypeSingle,
-  searchBinsByTypeMultiple,
+  searchBinsByType,
   reviewUser,
   registerNewUser,
   userLogin,
@@ -965,7 +964,8 @@ describe("getBinID", () => {
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
     const found = await getBinID(DUOMO.lng, DUOMO.lat, "Glass");
-    expect(found.bin_id).toBe(glass);
+    expect(found).not.toBeNull();
+    expect(found!.bin_id).toBe(glass);
   });
 
   test("treats a position within 1 m as the same bin", async () => {
@@ -973,7 +973,8 @@ describe("getBinID", () => {
     const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
     const found = await getBinID(DUOMO.lng, DUOMO.lat + 0.000004, "Plastic");
-    expect(found.bin_id).toBe(bin);
+    expect(found).not.toBeNull();
+    expect(found!.bin_id).toBe(bin);
   });
 });
 
@@ -1073,82 +1074,40 @@ describe("getLatestBinRevID", () => {
 });
 
 // ===========================================================================
-// searchBinsByTypeSingle(usr_long, usr_lat, radius, bin_type)
+// searchBinsByType(usr_long, usr_lat, radius, bin_types[])
+// Single-type search = pass an array with one element.
 // ===========================================================================
-describe("searchBinsByTypeSingle", () => {
-  test("returns only bins of the requested type", async () => {
+describe("searchBinsByType", () => {
+  // -------------------------------------------------------------------------
+  // Single-element array (the old "single" behaviour)
+  // -------------------------------------------------------------------------
+  test("a single-element array filters to that one type", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
 
     const bins = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "Plastic"),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["Plastic"]),
     );
     expect(bins.length).toBe(1);
     expect(bins[0]!.type).toBe("Plastic");
   });
 
-  test("returns null when no bins of that type are nearby", async () => {
+  test("returns null when the single requested type has no nearby bin", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
 
     expect(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "Plastic"),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["Plastic"]),
     ).toBeNull();
-  });
-
-  test("returns null when the bin type does not exist at all", async () => {
-    // No JOIN match against bin_type → no rows → null.
-    expect(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "DoesNotExist"),
-    ).toBeNull();
-  });
-
-  test("respects the radius", async () => {
-    const u = await createUser();
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");   // inside
-    await createBin(u, ROME.lng,  ROME.lat,  "Plastic");   // outside
-
-    const bins = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "Plastic"),
-    );
-    expect(bins.length).toBe(1);
-    expect(bins[0]!.longitude).toBeCloseTo(DUOMO.lng, 4);
-    expect(bins[0]!.latitude).toBeCloseTo(DUOMO.lat, 4);
-  });
-
-  test("returns null when the only nearby bin of that type is Inactive", async () => {
-    const u = await createUser();
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
-
-    expect(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "Plastic"),
-    ).toBeNull();
-  });
-
-  test("returns every matching bin in radius, ordered by distance", async () => {
-    const u = await createUser();
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");        // center, closest
-    await createBin(u, 9.193, 45.4641, "Plastic");              // ≈ 85 m east
-    await createBin(u, 9.195, 45.4641, "Plastic");              // ≈ 240 m east
-    await createBin(u, 9.193, 45.4641, "Glass");                // wrong type, ignored
-
-    const bins = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 1000, "Plastic"),
-    );
-    expect(bins.length).toBe(3);
-    expect(bins[0]!.distance_m).toBeLessThanOrEqual(bins[1]!.distance_m);
-    expect(bins[1]!.distance_m).toBeLessThanOrEqual(bins[2]!.distance_m);
-    expect(bins.every((b) => b.type === "Plastic")).toBe(true);
   });
 
   test("the type filter is case-sensitive", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    // bin_type stores "Plastic"; "plastic" does not match the JOIN.
     expect(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "plastic"),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["plastic"]),
     ).toBeNull();
   });
 
@@ -1159,58 +1118,21 @@ describe("searchBinsByTypeSingle", () => {
     await createBin(u, DUOMO.lng, DUOMO.lat, "Paper");
 
     const glass = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 500, "Glass"),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 500, ["Glass"]),
     );
     expect(glass.length).toBe(1);
     expect(glass[0]!.type).toBe("Glass");
 
     const paper = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 500, "Paper"),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 500, ["Paper"]),
     );
     expect(paper.length).toBe(1);
     expect(paper[0]!.type).toBe("Paper");
   });
 
-  test("returns the full row shape", async () => {
-    const u = await createUser();
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
-
-    const bins = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 2000, "Glass"),
-    );
-    const [bin] = bins;
-    expect(bin!.type).toBe("Glass");
-    expect(bin!.longitude).toBeCloseTo(DUOMO.lng, 4);
-    expect(bin!.latitude).toBeCloseTo(DUOMO.lat, 4);
-    expect(typeof bin!.distance_m).toBe("number");    // ::float, not a string
-    expect(bin!.distance_m).toBeCloseTo(0, 1);        // ≈ 0 m from itself
-  });
-
-  test("agrees with getNearBinsPosition on the coordinates", async () => {
-    // Sanity cross-check: the single-type query should be a subset of the
-    // "all active bins" query, same coordinates and same distance.
-    const u = await createUser();
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
-    await createBin(u, 9.193, 45.4641, "Glass");
-
-    const all   = expectBins(await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 1000));
-    const only  = expectBins(
-      await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 1000, "Glass"),
-    );
-
-    expect(all.length).toBe(2);
-    expect(only.length).toBe(1);
-    const glassInAll = all.find((b) => b.type === "Glass")!;
-    expect(only[0]!.longitude).toBeCloseTo(glassInAll.longitude, 6);
-    expect(only[0]!.latitude).toBeCloseTo(glassInAll.latitude, 6);
-    expect(only[0]!.distance_m).toBeCloseTo(glassInAll.distance_m, 4);
-  });
-});
-
-// ===========================================================================
-// searchBinsByTypeMultiple(usr_long, usr_lat, radius, bin_types[])
-// ===========================================================================
-describe("searchBinsByTypeMultiple", () => {
+  // -------------------------------------------------------------------------
+  // Multi-element array (the old "multiple" behaviour)
+  // -------------------------------------------------------------------------
   test("returns bins of every requested type", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
@@ -1219,22 +1141,21 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, 9.196, 45.4641, "Batteries");   // not requested
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000,
-                                     ["Plastic", "Glass", "Paper"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000,
+                             ["Plastic", "Glass", "Paper"]),
     );
     expect(bins.length).toBe(3);
     expect(bins.map((b) => b.type).sort())
       .toEqual(["Glass", "Paper", "Plastic"]);
   });
 
-  // Catches the "per-type loop concatenates unsorted arrays" bug.
   test("orders all results by distance across types", async () => {
     const u = await createUser();
     await createBin(u, 9.195, 45.4641, "Plastic"); // ≈ 240 m
     await createBin(u, 9.193, 45.4641, "Glass");   // ≈ 85 m
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
     );
     expect(bins.length).toBe(2);
     expect(bins[0]!.type).toBe("Glass");           // closer one first
@@ -1242,11 +1163,14 @@ describe("searchBinsByTypeMultiple", () => {
     expect(bins[0]!.distance_m).toBeLessThan(bins[1]!.distance_m);
   });
 
+  // -------------------------------------------------------------------------
+  // Shared edge cases
+  // -------------------------------------------------------------------------
   test("returns null for an empty type list", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
-    expect(await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, [])).toBeNull();
+    expect(await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, [])).toBeNull();
   });
 
   test("returns null when none of the types match any nearby bin", async () => {
@@ -1254,7 +1178,13 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, DUOMO.lng, DUOMO.lat, "Paper");
 
     expect(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+    ).toBeNull();
+  });
+
+  test("returns null when a requested type does not exist at all", async () => {
+    expect(
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["DoesNotExist"]),
     ).toBeNull();
   });
 
@@ -1263,22 +1193,20 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000,
-                                     ["Plastic", "DoesNotExist"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000,
+                             ["Plastic", "DoesNotExist"]),
     );
     expect(bins.length).toBe(1);
     expect(bins[0]!.type).toBe("Plastic");
   });
 
-  // Catches the "duplicates produce duplicates" failure mode that a
-  // per-type loop would have.
   test("duplicate types in the list do not duplicate rows", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000,
-                                     ["Plastic", "Plastic"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000,
+                             ["Plastic", "Plastic"]),
     );
     expect(bins.length).toBe(1);
   });
@@ -1289,7 +1217,7 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, ROME.lng,  ROME.lat,  "Glass");     // outside
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 2000, ["Plastic", "Glass"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["Plastic", "Glass"]),
     );
     expect(bins.length).toBe(1);
     expect(bins[0]!.type).toBe("Plastic");
@@ -1301,10 +1229,35 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, 9.193, 45.4641, "Glass", "Inactive");
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
     );
     expect(bins.length).toBe(1);
     expect(bins[0]!.type).toBe("Plastic");
+  });
+
+  test("returns null when the only nearby bin is Inactive", async () => {
+    const u = await createUser();
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic", "Inactive");
+
+    expect(
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["Plastic"]),
+    ).toBeNull();
+  });
+
+  test("returns every matching bin in radius, ordered by distance", async () => {
+    const u = await createUser();
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");        // center, closest
+    await createBin(u, 9.193, 45.4641, "Plastic");              // ≈ 85 m east
+    await createBin(u, 9.195, 45.4641, "Plastic");              // ≈ 240 m east
+    await createBin(u, 9.193, 45.4641, "Glass");                // wrong type, ignored
+
+    const bins = expectBins(
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic"]),
+    );
+    expect(bins.length).toBe(3);
+    expect(bins[0]!.distance_m).toBeLessThanOrEqual(bins[1]!.distance_m);
+    expect(bins[1]!.distance_m).toBeLessThanOrEqual(bins[2]!.distance_m);
+    expect(bins.every((b) => b.type === "Plastic")).toBe(true);
   });
 
   test("returns the full row shape", async () => {
@@ -1312,56 +1265,59 @@ describe("searchBinsByTypeMultiple", () => {
     await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
 
     const bins = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 2000, ["Glass", "Paper"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 2000, ["Glass"]),
     );
     const [bin] = bins;
     expect(bin!.type).toBe("Glass");
     expect(bin!.longitude).toBeCloseTo(DUOMO.lng, 4);
     expect(bin!.latitude).toBeCloseTo(DUOMO.lat, 4);
-    expect(typeof bin!.distance_m).toBe("number");    // ::float, not a string
-    expect(bin!.distance_m).toBeCloseTo(0, 1);        // ≈ 0 m from itself
+    expect(typeof bin!.distance_m).toBe("number");   // ::float, not a string
+    expect(bin!.distance_m).toBeCloseTo(0, 1);       // ≈ 0 m from itself
   });
 
-  // Cross-check: multi-type result must be the exact union of the
-  // single-type results, with matching coordinates and distance.
-  test("agrees with the single-type variant", async () => {
+  // -------------------------------------------------------------------------
+  // Cross-checks (replaces the old single vs. multiple consistency tests)
+  // -------------------------------------------------------------------------
+  test("a single-element call returns the same row as in the multi-element call", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     await createBin(u, 9.193, 45.4641, "Glass");
 
-    const singleP  = expectBins(await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 1000, "Plastic"));
-    const singleG  = expectBins(await searchBinsByTypeSingle(DUOMO.lng, DUOMO.lat, 1000, "Glass"));
-    const multiple = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+    const single = expectBins(
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic"]),
+    );
+    const multi = expectBins(
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
     );
 
-    expect(multiple.length).toBe(singleP.length + singleG.length);
-
-    for (const single of [singleP, singleG]) {
-      for (const s of single) {
-        const m = multiple.find((b) => b.type === s.type)!;
-        expect(m.longitude).toBeCloseTo(s.longitude, 6);
-        expect(m.latitude).toBeCloseTo(s.latitude, 6);
-        expect(m.distance_m).toBeCloseTo(s.distance_m, 4);
-      }
-    }
+    const plasticInMulti = multi.find((b) => b.type === "Plastic")!;
+    expect(single.length).toBe(1);
+    expect(single[0]!.longitude).toBeCloseTo(plasticInMulti.longitude, 6);
+    expect(single[0]!.latitude).toBeCloseTo(plasticInMulti.latitude, 6);
+    expect(single[0]!.distance_m).toBeCloseTo(plasticInMulti.distance_m, 4);
   });
 
-  test("agrees with getNearBinsPosition on the same set", async () => {
-    // Sanity: with all known types requested, the result should equal
-    // getNearBinsPosition's result.
+  test("when the requested types cover all active bins, agrees with getNearBinsPosition", async () => {
     const u = await createUser();
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     await createBin(u, 9.193, 45.4641, "Glass");
 
-    const all     = expectBins(await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 1000));
+    const all = expectBins(await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 1000));
     const twoTypes = expectBins(
-      await searchBinsByTypeMultiple(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
+      await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic", "Glass"]),
     );
 
     expect(twoTypes.length).toBe(all.length);
     expect(twoTypes.map((b) => b.type).sort())
       .toEqual(all.map((b) => b.type).sort());
+
+    // Same coordinates and distance for each row.
+    for (const a of all) {
+      const m = twoTypes.find((b) => b.type === a.type)!;
+      expect(m.longitude).toBeCloseTo(a.longitude, 6);
+      expect(m.latitude).toBeCloseTo(a.latitude, 6);
+      expect(m.distance_m).toBeCloseTo(a.distance_m, 4);
+    }
   });
 });
 
