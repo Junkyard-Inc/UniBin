@@ -944,7 +944,7 @@ describe("getBinID", () => {
 
     const found = await getBinID(DUOMO.lng, DUOMO.lat, "Plastic");
     expect(found).not.toBeNull();
-    expect(found.bin_id).toBe(bin);
+    expect(found!.bin_id).toBe(bin);
   });
 
   test("returns null when no bin exists at that position", async () => {
