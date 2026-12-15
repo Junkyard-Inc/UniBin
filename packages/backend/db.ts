@@ -1,6 +1,7 @@
 import { SQL } from "bun";
 
 export const connection = new SQL(process.env.DATABASE_URL!);
+const bin_radius: number = 1; // [meters] this defines the "action radius" of a singular trashbin used in the postGIS function ST_DWithin when searching for one single bin
 type Db = typeof connection; // Used for the helper function insertBinReview() to avoid conflicts with connection
 type NearBin = {
   type: string;
@@ -385,7 +386,7 @@ export async function getBinID(longitude: number, latitude: number, type: string
     WHERE bt.type = ${type} AND ST_DWithin(
       bn.location,
       ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
-      1
+      ${bin_radius}::INT
     ) -- Gets all the bins in that position and in a radius of one meter
     ORDER BY bn.location <-> ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography -- Operand <-> returns the distance between two spatial values
     LIMIT 1
