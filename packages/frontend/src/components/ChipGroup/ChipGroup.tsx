@@ -1,20 +1,12 @@
-import React from "react";
 import { ToggleGroup } from "@ark-ui/react/toggle-group";
+import type { ReactNode } from "react";
 import "./ChipGroup.css";
-
-export type ChipTint =
-  | "default"
-  | "paper"
-  | "plastic"
-  | "batteries"
-  | "clothes"
-  | "ewaste";
 
 export interface ChipItem {
   value: string;
   label: string;
-  icon?: React.ReactNode;
-  tint?: ChipTint;
+  icon?: ReactNode;
+  className?: string;
 }
 
 export interface ChipGroupProps {
@@ -42,22 +34,18 @@ export function ChipGroup({
       onValueChange={(details) => onValueChange(details.value)}
       multiple={mode === "multiple"}
       aria-label={ariaLabel}
-      className={`chip-group chip-group--${layout} ${className}`}
+      className={`chip-group chip-group--${layout} ${className}`.trim()}
     >
-      {items.map((item) => {
-        const tintClass =
-          item.tint && item.tint !== "default" ? `chip--${item.tint}` : "";
-        return (
-          <ToggleGroup.Item
-            key={item.value}
-            value={item.value}
-            className={`chip ${tintClass}`}
-          >
-            {item.icon && <span className="chip-icon">{item.icon}</span>}
-            <span className="chip-label">{item.label}</span>
-          </ToggleGroup.Item>
-        );
-      })}
+      {items.map((item) => (
+        <ToggleGroup.Item
+          key={item.value}
+          value={item.value}
+          className={`chip ${item.className ?? ""}`.trim()}
+        >
+          {item.icon && <span className="chip-icon">{item.icon}</span>}
+          <span className="chip-label">{item.label}</span>
+        </ToggleGroup.Item>
+      ))}
     </ToggleGroup.Root>
   );
 }

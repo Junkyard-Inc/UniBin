@@ -1,121 +1,114 @@
 /* Base */
 .btn {
-  position: relative;
   display: inline-flex;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border: none;
-  outline: none;
   cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  font-family: inherit;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: #000000;
+  border: none;
   transition:
     transform 0.15s cubic-bezier(0.2, 0, 0, 1),
     box-shadow 0.25s ease,
     background-color 0.2s ease,
     color 0.2s ease;
-}
 
-.btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  &:active:not(:disabled) {
+    transform: scale(0.94);
+  }
 }
 
 /* --- Size --- */
-.btn--sm {
-  padding: 10px 14px;
+.btn[data-size="sm"] {
+  padding: 12px;
   font-size: 0.85rem;
 }
 
-.btn--md {
-  padding: 13px 22px;
+.btn[data-size="md"] {
+  padding: 16px;
   font-size: 0.95rem;
 }
 
-.btn--lg {
+.btn[data-size="lg"] {
   padding: 24px;
   font-size: 1.05rem;
 }
 
-/* --- 1. ICON: Bubble-like --- */
-.btn--icon {
+/* --- BUBBLE: Round bubble buttons (icon actions / big CTA) --- */
+.btn[data-variant="bubble"] {
   border-radius: 50%;
   aspect-ratio: 1 / 1;
   padding: 12px;
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: #f6f6f61f;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow:
-    inset 6px 6px 14px rgba(74, 222, 128, 0.75),
-    inset -6px -6px 14px rgba(56, 189, 248, 0.75),
-    0 6px 18px rgba(0, 0, 0, 0.35);
+    inset 6px 6px 14px #4ade80bf,
+    inset -6px -6px 14px #38bdf8bf,
+    0 6px 18px #00000059;
+
+  &:hover:not(:disabled) {
+    box-shadow:
+      inset -6px -6px 14px #4ade80bf,
+      inset 6px 6px 14px #38bdf8bf,
+      0 6px 18px #00000059;
+  }
 }
 
-.btn--icon.btn--lg {
-  padding: 16px;
-}
-
-/* --- 2. PRIMARY: Primary actions in form/drawer --- */
-.btn--primary {
-  border-radius: 16px;
-  background-color: rgba(99, 201, 150, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow:
-    inset 6px 6px 16px rgba(74, 222, 128, 0.7),
-    inset -6px -6px 16px rgba(56, 189, 248, 0.7),
-    0 6px 18px rgba(0, 0, 0, 0.4);
-}
-
-/* --- 3. ACCENT: Big bubble for special actions --- */
-.btn--accent {
-  border-radius: 50%;
-  aspect-ratio: 1 / 1;
+.btn[data-variant="bubble"][data-size="lg"] {
   min-width: 150px;
-  text-align: center;
-  background-color: rgba(122, 187, 154, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background-color: #7abb9ae0;
   box-shadow:
-    inset 16px 14px 32px rgba(74, 222, 128, 0.92),
-    inset -16px -16px 32px rgba(56, 189, 248, 0.92),
-    0 10px 26px rgba(0, 0, 0, 0.48);
+    inset 16px 14px 32px #4ade80eb,
+    inset -16px -16px 32px #38bdf8eb,
+    0 10px 26px #0000007a;
 }
 
-/* --- 4. NEUTRAL: Secondary actions (Annulla, Reset) --- */
-.btn--neutral {
+/* --- PRIMARY: Main actions in forms/drawers --- */
+.btn[data-variant="primary"] {
   border-radius: 16px;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-}
-
-.btn--neutral:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.15);
-  color: #ffffff;
-}
-
-/* --- ACTIVE (Different color from default version) --- */
-.btn--active:not(.btn--nav) {
-  background-color: rgba(37, 99, 235, 0.5);
-  color: #ffffff;
+  background-color: #63c996ae;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow:
-    inset 8px 8px 18px rgba(125, 211, 252, 0.95),
-    inset -8px -8px 20px rgba(29, 78, 216, 0.95),
-    0 0 16px rgba(59, 130, 246, 0.65);
+    inset 6px 6px 16px #27b95dbf,
+    inset -6px -6px 16px #1798cfb3,
+    0 6px 18px #00000066;
+
+  &:hover:not(:disabled) {
+    box-shadow:
+      inset -6px -6px 16px #27b95dbf,
+      inset 6px 6px 16px #1798cfb3,
+      0 6px 18px #00000059;
+  }
 }
 
-/* --- 5. NAV: Transparent buttons for navigation bar with vertical format --- */
-.btn--nav {
+/* --- GHOST: Secondary actions (transparent, revealed on hover) --- */
+.btn[data-variant="ghost"] {
+  border-radius: 16px;
+  background-color: transparent;
+
+  &:hover:not(:disabled) {
+    background-color: #f6f6f61a;
+  }
+}
+
+/* --- ACTIVE (toggle state for bubble/icon-like controls) --- */
+.btn[data-active]:not([data-variant="nav"]) {
+  background-color: #2563eb80;
+  color: #f6f6f6;
+  box-shadow:
+    inset 8px 8px 18px #7dd3fcf2,
+    inset -8px -8px 20px #1d4ed8f2,
+    0 0 16px #3b82f6a6;
+}
+
+/* --- NAV: Navigation bar items (stacked icon + label) --- */
+.btn[data-variant="nav"] {
   flex-direction: column;
   gap: 4px;
   padding: 8px 16px;
@@ -127,12 +120,12 @@
   letter-spacing: 0.02em;
 }
 
-.btn--nav:hover:not(:disabled) {
+.btn[data-variant="nav"]:hover:not(:disabled) {
   color: #1e293b;
   background-color: rgba(15, 23, 42, 0.04);
 }
 
-.btn--nav.btn--active {
+.btn[data-variant="nav"][data-active] {
   color: #16a34a;
   background-color: rgba(22, 163, 74, 0.08);
 }

@@ -1,43 +1,38 @@
-import React, { forwardRef } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import "./Button.css";
 
-export type ButtonVariant = "primary" | "accent" | "neutral" | "icon" | "nav";
+export type ButtonVariant = "primary" | "ghost" | "bubble" | "nav";
 export type ButtonSize = "sm" | "md" | "lg";
 
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isActive?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
+  function Button(
     {
       variant = "primary",
       size = "md",
       isActive = false,
-      className = "",
+      className,
       type = "button",
-      children,
       ...props
     },
     ref,
-  ) => {
-    const classes = [
-      "btn",
-      `btn--${variant}`,
-      `btn--${size}`,
-      isActive ? "btn--active" : "",
-      className,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
+  ) {
     return (
-      <button ref={ref} type={type} className={classes} {...props}>
-        {children}
-      </button>
+      <button
+        ref={ref}
+        type={type}
+        className={`btn${className ? ` ${className}` : ""}`}
+        data-variant={variant}
+        data-size={size}
+        data-active={isActive || undefined}
+        {...props}
+      />
     );
   },
 );

@@ -19,7 +19,7 @@
   padding: 0 12px;
 }
 
-.bottom-nav-inner > .btn--nav {
+.bottom-nav-inner > .btn[data-variant="nav"] {
   flex: 1;
   max-width: 110px;
 }

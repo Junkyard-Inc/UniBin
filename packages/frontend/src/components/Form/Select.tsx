@@ -22,6 +22,7 @@ export interface SelectProps {
   disabled?: boolean;
   className?: string;
   dropdownClassName?: string;
+  invalid?: boolean;
 }
 
 export function Select({
@@ -33,6 +34,7 @@ export function Select({
   disabled,
   className = "",
   dropdownClassName = "",
+  invalid,
 }: SelectProps) {
   const collection = useMemo(
     () =>
@@ -54,6 +56,7 @@ export function Select({
         onValueChange?.(details.value[0] ?? "");
       }}
       disabled={disabled}
+      invalid={invalid}
       positioning={{ sameWidth: true }}
       className={`select ${className}`}
     >

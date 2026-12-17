@@ -1,0 +1,128 @@
+.popup {
+  width: min(24rem, calc(100vw - 2rem));
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  padding: 1rem 2.5rem 1rem 1rem;
+  border-radius: 0.5rem;
+
+  translate: var(--x) var(--y);
+  scale: var(--scale);
+  z-index: 9999;
+  height: var(--height);
+  opacity: var(--opacity);
+
+  will-change: translate, opacity, scale;
+  transition:
+    translate 400ms,
+    scale 400ms,
+    opacity 400ms,
+    height 400ms,
+    box-shadow 200ms;
+  transition-timing-function: cubic-bezier(0.21, 1.02, 0.73, 1);
+
+  background: #ffffff;
+  color: #1f2937;
+
+  --toast-trigger-bg: rgba(0, 0, 0, 0.08);
+  --toast-accent: #2563eb;
+
+  /* Shadow direction based on placement */
+  &[data-placement^="top"] {
+    box-shadow:
+      0 -4px 12px rgba(0, 0, 0, 0.1),
+      0 0 1px rgba(0, 0, 0, 0.2);
+  }
+
+  &[data-placement^="bottom"] {
+    box-shadow:
+      0 4px 12px rgba(0, 0, 0, 0.1),
+      0 0 1px rgba(0, 0, 0, 0.2);
+  }
+
+  &[data-state="closed"] {
+    transition:
+      translate 400ms,
+      scale 400ms,
+      opacity 200ms;
+    transition-timing-function: cubic-bezier(0.06, 0.71, 0.55, 1);
+  }
+
+  /* Info & Loading - subtle styling (accent color only) */
+  &[data-type="info"] {
+    --toast-accent: #2563eb;
+  }
+
+  &[data-type="loading"] {
+    --toast-accent: #6b7280;
+  }
+
+  /* Success, Error, Warning - filled background */
+  &[data-type="success"] {
+    background: #16a34a;
+    color: #f6f6f6;
+    --toast-accent: #ffffff;
+    --toast-trigger-bg: rgba(255, 255, 255, 0.15);
+  }
+
+  &[data-type="error"] {
+    background: #dc2626;
+    color: #f6f6f6;
+    --toast-accent: #ffffff;
+    --toast-trigger-bg: rgba(255, 255, 255, 0.15);
+  }
+
+  &[data-type="warning"] {
+    background: #ea580c;
+    color: #f6f6f6;
+    --toast-accent: #ffffff;
+    --toast-trigger-bg: rgba(255, 255, 255, 0.15);
+  }
+}
+
+.popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.popup-title {
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  margin: 0;
+}
+
+.popup-description {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  margin: 0;
+  opacity: 0.9;
+}
+
+.popup-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--toast-accent);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--toast-trigger-bg);
+  }
+
+  & svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}

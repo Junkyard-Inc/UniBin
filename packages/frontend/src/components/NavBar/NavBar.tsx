@@ -2,7 +2,7 @@ import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Map, Award, CircleUser, LogIn } from "lucide-react";
 import Button from "../Button/Button";
-import { UI_TEXT } from "../../constants/uiText";
+import { UI_TEXT } from "../../utils/uiText";
 import "./NavBar.css";
 
 export interface NavBarProps {

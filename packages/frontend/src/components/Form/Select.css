@@ -43,11 +43,10 @@
   }
 
   &[data-invalid] {
-    border-color: red;
+    box-shadow: 0 0 0 1px red;
 
     &:focus-visible {
-      border-color: red;
-      box-shadow: 0 0 0 1px red;
+      box-shadow: 0 0 0 2px red;
     }
   }
 }

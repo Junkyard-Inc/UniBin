@@ -44,7 +44,7 @@ export function FileUpload({
                   <Camera size={24} />
                 </div>
                 <ArkFileUpload.Trigger asChild>
-                  <Button variant="neutral" size="sm">
+                  <Button variant="ghost" size="sm">
                     {triggerText}
                   </Button>
                 </ArkFileUpload.Trigger>
@@ -73,7 +73,7 @@ export function FileUpload({
                     <ArkFileUpload.ItemName className="upload-item-name" />
                     <ArkFileUpload.ItemDeleteTrigger asChild>
                       <Button
-                        variant="icon"
+                        variant="bubble"
                         size="sm"
                         className="upload-delete"
                         aria-label="Rimuovi foto"

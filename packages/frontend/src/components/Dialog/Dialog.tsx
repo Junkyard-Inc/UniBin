@@ -45,7 +45,7 @@ export function Dialog({
               {showCloseButton && (
                 <ArkDialog.CloseTrigger asChild>
                   <Button
-                    variant="icon"
+                    variant="bubble"
                     size="sm"
                     className="dialog-close"
                     aria-label="Chiudi finestra"
