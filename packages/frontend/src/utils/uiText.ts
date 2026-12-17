@@ -32,18 +32,6 @@ export const UI_TEXT = {
     filtersDrawerSubtitle: 'Seleziona una o più categorie di rifiuti da visualizzare sulla mappa.',
   },
 
-  // Bin categories
-  categories: {
-    paper: 'Carta',
-    plastic: 'Plastica',
-    batteries: 'Batterie',
-    clothes: 'Vestiti',
-    ewaste: 'Elettrodomestici',
-    glass: 'Vetro',
-    organic: 'Organico',
-    general: 'Indifferenziato',
-  },
-
   // Bin details
   bin: {
     directionsCta: 'Indicazioni stradali',
@@ -68,13 +56,20 @@ export const UI_TEXT = {
   // New bin
   addBin: {
     drawerTitle: 'Segnala un nuovo bidone',
-    categoryLabel: 'Tipologia di rifiuto',
+    drawerDescription: 'Seleziona le tipologie di bidoni che si trovano nella tua posizione ed inseriscine lo stato per ognuna di esse',
+    typeLabel: 'Tipologia di rifiuto',
     categoryPlaceholder: 'Seleziona la categoria...',
-    notesLabel: 'Indicazioni aggiuntive',
-    notesPlaceholder: "Es. Accanto all\'ingresso principale, lato sinistro",
-    photoLabel: 'Scatta una foto del bidone',
-    photoHelper: 'Aiuta gli altri utenti a riconoscerlo facilmente.',
+    stateLabel: 'Stato',
+    statePlaceholder: 'Seleziona lo stato...',
+    states: {
+    Empty: 'Vuoto',
+    Full: 'Pieno',
+    Broken: 'Danneggiato',
+    Removed: 'Rimosso',
+    Aflame: 'A fuoco',
+  },
     submitCta: 'Pubblica bidone',
+    submitSuccess: 'Caricamento completato'
   },
 
   // Dialog redirecting to login
@@ -112,5 +107,24 @@ export const UI_TEXT = {
   errors: {
     password: 'La password non corrisponde',
     email: 'Inserire un indirizzo email valido',
+    required: 'Campo obbligatorio',
+    positionUnavailable: 'Posizione non disponibile. Attiva la geolocalizzazione.',
+    locationUnavailable: "C'è stato un errore durante l'acquisizione della posizione.",
+    locationDenied: 'Non è stato attivato il permesso per accedere alla localizzazione.',
+    locationTimeout: 'Il tempo di localizzazione è terminato prima di ricevere la posizione.'
   },
 } as const;
+
+ // Bin categories
+export const BIN_TYPES = {
+  paper: 'Carta',
+  plastic: 'Plastica',
+  batteries: 'Batterie',    
+  clothes: 'Vestiti',
+  glass: 'Vetro',
+  organic: 'Organico',
+  general: 'Indifferenziato',
+  cigs: 'Mozziconi',
+  oils: 'Olio esausto',
+  greenwaste: 'Sfalci'
+}

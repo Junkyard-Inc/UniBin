@@ -1,0 +1,65 @@
+import type { Bin } from "../../features/bins/BinsLayer/BinsLayer";
+
+// route to backend
+const BASE = "/api/bins";
+
+interface BinDto {
+	type: string;
+	longitude: number;
+	latitude: number;
+	distance: number;
+}
+
+export interface BinInterface extends Bin {
+	searchDistance: number;
+}
+
+const toBin = (d: BinDto): BinInterface => ({
+  type: d.type,
+  lat: d.latitude,
+  lng: d.longitude,
+  searchDistance: d.distance,
+});
+
+export const binsService = {
+	// Fetch all the bins inside a radius centered on (longitude, latitude)
+	getBins: async (longitude: number, latitude: number, radius: number): Promise<BinInterface[]> => {
+		const params = new URLSearchParams({
+			lon: `${longitude}`, 
+			lat: `${latitude}`, 
+			rad: `${radius}`
+		});
+		return await fetch(`${BASE}?${params}`).then(async (res) => {
+			if(!res.ok) throw new Error("Error in bins loading.");
+			const data: BinDto[] | null = await res.json();
+			return (data ?? []).map(toBin);
+		})
+	},
+	
+	// Fetch all the bins inside a radius centered on (longitude, latitude) and with given types
+	getBinsByType: async (longitude: number, latitude: number, radius: number, types: string[]): Promise<BinInterface[]> => {
+		const params = new URLSearchParams({
+			lon: `${longitude}`, 
+			lat: `${latitude}`, 
+			rad: `${radius}`
+		});
+		for(const type of types) params.append("type", type);
+		console.log(`${BASE}?${params}`); //TODO: remove, debug
+		return await fetch(`${BASE}?${params}`).then((res) => {
+			if(!res.ok) throw new Error("Error in bins loading.");
+			else return res.json();
+		});
+	},
+	
+	createBins: async (longitude: number, latitude: number, states: string[], types: string[], username: string) => {
+		const res = await fetch(BASE, {
+			method: "POST",
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({longitude, latitude, states, types, reporting_user: username}),
+		});
+		if(!res.ok) throw new Error("Error in bins creation");
+	},
+
+
+
+};
