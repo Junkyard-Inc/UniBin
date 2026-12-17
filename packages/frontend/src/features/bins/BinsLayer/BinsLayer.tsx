@@ -1,32 +1,36 @@
 import { useEffect, useRef } from "react";
-import L, { type Map as LeafletMap, type DivIcon } from "leaflet";
+import type { Layer, Map as LeafletMap } from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "./BinsLayer.css";
+import { createBinMarker } from "./binMarker";
 
 export interface Bin {
-  id: string | number;
   lat: number;
   lng: number;
   type: string;
+  status?: "active" | "removed";
 }
+
+export type BinId = string;
+
+// Identifies a bin with the same infos used by the backend (getBinID)
+export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): BinId =>
+  `${b.type}:${b.lng}:${b.lat}`;
 
 interface BinsLayerProps {
   map: LeafletMap | null;
   bins: Bin[];
+  selectedBinId?: BinId | null;
   onSelectBin?: (bin: Bin) => void;
 }
 
-const getBinIcon = (type: string): DivIcon => {
-  return L.divIcon({
-    className: `bin-pin bin-pin--${type}`,
-    html: `<div class="pin-dot"></div>`,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-  });
-};
-
-export function BinsLayer({ map, bins, onSelectBin }: BinsLayerProps) {
+export function BinsLayer({
+  map,
+  bins,
+  selectedBinId = null,
+  onSelectBin,
+}: BinsLayerProps) {
   const clusterGroupRef = useRef<MarkerClusterGroup | null>(null);
 
   const onSelectBinRef = useRef(onSelectBin);
@@ -40,12 +44,12 @@ export function BinsLayer({ map, bins, onSelectBin }: BinsLayerProps) {
       maxClusterRadius: 50,
     });
 
-    map.addLayer(clusterGroup as unknown as L.Layer);
+    map.addLayer(clusterGroup as unknown as Layer);
     clusterGroupRef.current = clusterGroup;
 
     return () => {
       clusterGroup.clearLayers();
-      map.removeLayer(clusterGroup as unknown as L.Layer);
+      map.removeLayer(clusterGroup as unknown as Layer);
       clusterGroupRef.current = null;
     };
   }, [map]);
@@ -58,20 +62,14 @@ export function BinsLayer({ map, bins, onSelectBin }: BinsLayerProps) {
 
     if (bins.length === 0) return;
 
-    const markers = bins.map((bin) => {
-      const marker = L.marker([bin.lat, bin.lng], {
-        icon: getBinIcon(bin.type),
-      });
-
-      marker.on("click", () => {
-        onSelectBinRef.current?.(bin);
-      });
-
-      return marker;
-    });
+    const markers = bins.map((bin) =>
+      createBinMarker(bin, getBinId(bin) === selectedBinId, (b) => {
+        onSelectBinRef.current?.(b);
+      }),
+    );
 
     clusterGroup.addLayers(markers);
-  }, [bins]);
+  }, [bins, selectedBinId]);
 
   return null;
 }

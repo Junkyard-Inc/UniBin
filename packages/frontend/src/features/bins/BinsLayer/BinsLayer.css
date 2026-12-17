@@ -1,38 +1,95 @@
-/* Base dot style for single bins */
-.bin-pin .pin-dot {
+/* Bin marker pin (teardrop anchored at tip) */
+.bin-pin {
+  background: transparent;
+  border: none;
+  color: #575d57; /* fallback */
+  stroke: #f6f6f6;
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+
+  circle {
+    color: #f6f6f6;
+  }
+}
+
+.bin-pin--shape {
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  border: 3px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  background-color: #64748b; /* Default fallback color */
-  box-sizing: border-box;
-  transition: transform 0.15s ease;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.15s ease,
+    filter 0.15s ease;
 }
 
-.bin-pin:hover .pin-dot {
-  transform: scale(1.2);
+.bin-pin:hover .bin-pin--shape {
+  transform: scale(1.08);
 }
 
-/* Specific colors per waste type */
-.bin-pin--plastic .pin-dot {
-  background-color: #eab308; /* Yellow */
+/* Waste-type colors */
+.bin-pin--plastic {
+  color: #fec924; /* Yellow */
 }
 
-.bin-pin--paper .pin-dot {
-  background-color: #3b82f6; /* Blue */
+.bin-pin--paper {
+  color: #3b82f6; /* Blue */
 }
 
-.bin-pin--glass .pin-dot {
-  background-color: #22c55e; /* Green */
+.bin-pin--glass {
+  color: #0f860f; /* Green */
 }
 
-.bin-pin--organic .pin-dot {
-  background-color: #92400e; /* Brown */
+.bin-pin--organic {
+  color: #834125; /* Brown */
 }
 
-.bin-pin--general .pin-dot {
-  background-color: #334155; /* Dark gray */
+.bin-pin--general {
+  color: #575d57; /* Dark gray */
+}
+
+.bin-pin--clothes {
+  color: #ed67f4;
+}
+
+.bin-pin--cigs {
+  color: #e30303;
+}
+
+.bin-pin--batteries {
+  color: #f57615;
+}
+
+.bin-pin--oils {
+  color: #000000;
+}
+
+.bin-pin--greenwaste {
+  color: #cca183;
+}
+
+/* Selected state: neutral color + subtle emphasis (overrides category color) */
+.bin-pin.is-selected {
+  color: #f6f6f6;
+  z-index: 1000;
+  stroke: #000000;
+
+  circle {
+    color: #000000;
+  }
+}
+
+.bin-pin.is-selected .bin-pin--shape {
+  transform: scale(1.18);
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.4));
+}
+
+/* Removed / not-present state: muted but still visible */
+.bin-pin--removed .bin-pin--shape {
+  filter: grayscale(1) opacity(0.55) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+}
+
+.bin-pin--removed:hover .bin-pin--shape {
+  transform: scale(1.04);
 }
 
 /* Minimal layout rules for marker clusters */
