@@ -15,6 +15,16 @@ export interface SearchArea extends Coordinates {
   radius: number;
 }
 
+export class BinsError extends Error {
+  public readonly kind: "location" | "server" | "unknown";
+  
+  constructor(kind: "location" | "server" | "unknown", message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "BinOperationError";
+    this.kind = kind;
+  }
+}
+
 export function useBinsList(userPosition: Coordinates | null) {
   // filters
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -40,7 +50,7 @@ export function useBinsList(userPosition: Coordinates | null) {
           radius,
         );
         setAllBins(result);
-        setSearchArea({ ...center, radius }); // radius frozen at search time
+        setSearchArea({ ...center, radius });
         setSelectedBinId(null);
       } catch (e) {
         setSearchError(e instanceof Error ? e.message : "Unknown error");
@@ -69,7 +79,7 @@ export function useBinsList(userPosition: Coordinates | null) {
 
   /* Insertion always uses the user's current position */
   const insert = async (items: NewBinItem[], username: string) => {
-    if (!userPosition) throw new Error("Position not available yet.");
+    if (!userPosition) throw new BinsError("location", "position not available", {cause: "location"});
     setIsSubmitting(true);
     try {
       await binsService.createBins(
@@ -79,7 +89,16 @@ export function useBinsList(userPosition: Coordinates | null) {
         items.map((i) => i.type),
         username,
       );
-    } finally {
+    } catch(err) {
+      //management of errors
+      if(err instanceof Error) {
+        //next line is for debugging
+        //console.error(`Error message: ${err.message}. Cause: ${err.cause}`);
+        throw new BinsError("server", err.message, {cause: err.cause, });
+      }
+      throw new BinsError("unknown",typeof err === "string" ? err : "Unknown error", {})
+    }
+    finally {
       setIsSubmitting(false);
     }
   };

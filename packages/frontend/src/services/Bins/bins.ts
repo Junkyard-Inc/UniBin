@@ -45,19 +45,24 @@ export const binsService = {
 		});
 		for(const type of types) params.append("type", type);
 		console.log(`${BASE}?${params}`); //TODO: remove, debug
-		return await fetch(`${BASE}?${params}`).then((res) => {
-			if(!res.ok) throw new Error("Error in bins loading.");
-			else return res.json();
+		return await fetch(`${BASE}?${params}`).then(async (res) => {
+			if(!res.ok) throw new Error(`${res.status}`, { cause: res.statusText});
+			const data: BinDto[] | null = await res.json();
+			return (data ?? []).map(toBin);
 		});
 	},
 	
 	createBins: async (longitude: number, latitude: number, states: string[], types: string[], username: string) => {
-		const res = await fetch(BASE, {
+		return await fetch(`${BASE}`, {
 			method: "POST",
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({longitude, latitude, states, types, reporting_user: username}),
+		}).then((res) => {
+			if(!res.ok) {
+				throw new Error(`${res.status}`, {cause: res.statusText});
+			}
+			return;
 		});
-		if(!res.ok) throw new Error("Error in bins creation");
 	},
 
 
