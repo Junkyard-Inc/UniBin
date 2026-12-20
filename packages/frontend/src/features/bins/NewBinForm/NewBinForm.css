@@ -1,5 +1,15 @@
-.new-bin-form {
+.new-bin {
+  max-height: 50%;
+}
+
+.new-bin--form {
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.new-bin--buttons {
+  display: flex;
+  justify-content: center;
 }

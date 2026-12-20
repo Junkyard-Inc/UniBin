@@ -1,0 +1,70 @@
+/* Bin type colors (aligned with BinsLayer.css) */
+.bin-chip--plastic {
+  /* Bin: #fec924 */
+  --glow-top: #fde68ad9;
+  --glow-bottom: #f59e0bd9;
+  background-color: #fec92433;
+}
+
+.bin-chip--paper {
+  /* Bin: #3b82f6 */
+  --glow-top: #93c5fdd9;
+  --glow-bottom: #2563ebd9;
+  background-color: #3b82f633;
+}
+
+.bin-chip--glass {
+  /* Bin: #0f860f */
+  --glow-top: #86efacd9;
+  --glow-bottom: #15803dd9;
+  background-color: #0f860f33;
+}
+
+.bin-chip--organic {
+  /* Bin: #834125 */
+  --glow-top: #d6a78bd9;
+  --glow-bottom: #71361dd9;
+  background-color: #83412533;
+}
+
+.bin-chip--general {
+  /* Bin: #575d57 */
+  --glow-top: #a3a8a3d9;
+  --glow-bottom: #3f463fd9;
+  background-color: #575d5733;
+}
+
+.bin-chip--clothes {
+  /* Bin: #ed67f4 */
+  --glow-top: #f5aef8d9;
+  --glow-bottom: #c026d3d9;
+  background-color: #ed67f433;
+}
+
+.bin-chip--cigs {
+  /* Bin: #e30303 */
+  --glow-top: #fca5a5d9;
+  --glow-bottom: #dc2626d9;
+  background-color: #e3030333;
+}
+
+.bin-chip--batteries {
+  /* Bin: #f57615 */
+  --glow-top: #fdba74d9;
+  --glow-bottom: #ea580cd9;
+  background-color: #f5761533;
+}
+
+.bin-chip--oils {
+  /* Bin: #000000 */
+  --glow-top: #6b7280d9;
+  --glow-bottom: #111827d9;
+  background-color: #00000033;
+}
+
+.bin-chip--greenwaste {
+  /* Bin: #cca183 */
+  --glow-top: #e7cbb8d9;
+  --glow-bottom: #cc7e5ad9;
+  background-color: #cca18333;
+}
