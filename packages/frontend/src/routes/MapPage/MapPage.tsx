@@ -9,7 +9,7 @@ import NewBinForm, {
   type NewBinItem,
 } from "../../features/bins/NewBinForm/NewBinForm";
 import RequiredAuthDialog from "../../features/auth/RequiredAuthDialog/RequiredAuthDialog";
-import { type Bin, BinsLayer } from "../../features/bins/BinsLayer/BinsLayer";
+import { BinsLayer } from "../../features/bins/BinsLayer/BinsLayer";
 import {
   toaster,
   PopupToaster,

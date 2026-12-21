@@ -1,5 +1,5 @@
 import { Construction } from "lucide-react";
-import { UI_TEXT } from "../../constants/uiText";
+import { UI_TEXT } from "../../utils/uiText";
 import "./AchievementPage.css";
 
 export function AchievementPage() {

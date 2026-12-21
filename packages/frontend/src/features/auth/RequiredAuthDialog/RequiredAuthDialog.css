@@ -1,0 +1,14 @@
+.btn.auth-close {
+  /* background-color: rgba(33, 189, 241, 0.25); */
+  color: #0f4e86;
+
+  &:hover:not(:disabled) {
+    background-color: #0f4e86;
+    color: #f6f6f6;
+  }
+}
+
+.btn.auth-login {
+  background-color: #0f860f40;
+  color: #0b680b;
+}

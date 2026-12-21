@@ -1,6 +1,6 @@
 import Button from "../../components/Button/Button";
 import { Field, Input } from "../../components/Form";
-import { UI_TEXT } from "../../constants/uiText";
+import { UI_TEXT } from "../../utils/uiText";
 import "./LoginPage.css";
 
 export function LoginPage() {
