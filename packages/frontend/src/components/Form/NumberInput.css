@@ -1,4 +1,27 @@
+.number {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 100%;
+  max-width: 16rem;
+
+  &[data-disabled] {
+    opacity: 0.5;
+    filter: grayscale(100%);
+  }
+}
+
 .number-control {
+  position: relative;
+  isolation: isolate;
+
+  &:focus-within {
+    box-shadow: 0 0 4px rgba(39, 135, 133, 1);
+    border-radius: 8px;
+  }
+}
+
+/* .number-control {
   display: inline-flex;
   justify-content: space-between;
   align-items: stretch;
@@ -7,24 +30,31 @@
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.65);
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.number-control:focus-within {
-  box-shadow: 0 0 4px rgba(39, 135, 133, 1);
-}
+} */
 
 .number-field {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  height: 2.25rem;
+  border-radius: 8px;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.65);
+  padding: 8px;
+  gap: 8px;
+}
+
+/* .number-field {
   display: inline-flex;
   align-items: baseline;
   box-sizing: border-box;
   justify-content: flex-start;
   padding: 8px;
   gap: 8px;
-}
+} */
 
 .number-input {
-  background: transparent;
-  border: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .number-field .number-input,
@@ -38,33 +68,39 @@
 }
 
 .number-trigger-group {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 1px;
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
   width: 1.75rem;
-  height: 100%;
   border-left: 1px solid rgba(0, 0, 0, 0.3);
+  border-radius: 0 8px 8px 0;
+  overflow: hidden;
 }
 
 .number-up-btn,
 .number-down-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 1;
   background-color: transparent;
   border: none;
-  padding: 0;
   color: #585858;
-}
-.number-down-btn:hover,
-.number-up-btn:hover {
-  background-color: rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+
+  &:hover:not(:disabled, [data-disabled]) {
+    background-color: rgba(0, 0, 0, 0.2);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
 }
 
 .number-up-btn {
   border-bottom: 1px solid rgba(0, 0, 0, 0.2);
-}
-
-.number-up-btn:disabled,
-.number-down-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
 }

@@ -111,7 +111,9 @@ export const UI_TEXT = {
     positionUnavailable: 'Posizione non disponibile. Attiva la geolocalizzazione.',
     locationUnavailable: "C'è stato un errore durante l'acquisizione della posizione.",
     locationDenied: 'Non è stato attivato il permesso per accedere alla localizzazione.',
-    locationTimeout: 'Il tempo di localizzazione è terminato prima di ricevere la posizione.'
+    locationTimeout: 'Il tempo di localizzazione è terminato prima di ricevere la posizione.',
+    serverInsert: "Non è stato possibile l'inserimento del bidone",
+    generic: 'Qualcosa è andato storto.',
   },
 } as const;
 

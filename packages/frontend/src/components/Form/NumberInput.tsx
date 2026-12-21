@@ -47,20 +47,20 @@ export function NumberInput({
             placeholder={placeholder}
             className="number-input"
           />
-        </div>
-        <div className="number-trigger-group">
-          <ArkNumberInput.IncrementTrigger
-            className="number-up-btn"
-            aria-label="Aumenta valore"
-          >
-            <ChevronUp size={12} />
-          </ArkNumberInput.IncrementTrigger>
-          <ArkNumberInput.DecrementTrigger
-            className="number-down-btn"
-            aria-label="Diminuisci valore"
-          >
-            <ChevronDown size={12} />
-          </ArkNumberInput.DecrementTrigger>
+          <div className="number-trigger-group">
+            <ArkNumberInput.IncrementTrigger
+              className="number-up-btn"
+              aria-label="Aumenta valore"
+            >
+              <ChevronUp size={12} />
+            </ArkNumberInput.IncrementTrigger>
+            <ArkNumberInput.DecrementTrigger
+              className="number-down-btn"
+              aria-label="Diminuisci valore"
+            >
+              <ChevronDown size={12} />
+            </ArkNumberInput.DecrementTrigger>
+          </div>
         </div>
       </ArkNumberInput.Control>
     </ArkNumberInput.Root>

@@ -1,0 +1,12 @@
+.btn.reset {
+  background-color: #2564eb33;
+  box-shadow: 0 6px 18px #00000066;
+
+  &:hover:not(:disabled) {
+    background-color: #2564eb33;
+    box-shadow:
+      inset 8px 8px 16px #93dafbf2,
+      inset -8px -8px 16px #6e8fe8f2,
+      0 6px 18px #00000066;
+  }
+}
