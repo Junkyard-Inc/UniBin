@@ -15,15 +15,15 @@ L.Icon.Default.mergeOptions({
 });
 
 interface MapBackgroundProps {
-  center: [number, number];
   isFollowing: boolean;
   onLocationUpdate?: (latlng: [number, number]) => void;
-  onMapReady?: (map: L.Map) => void; // Return the map instance to App.tsx
-  onMapDrag?: () => void; // Notifies App.tsx if the user pan the view on the map
+  onMapReady?: (map: L.Map) => void; // Return the map instance to MapPage.tsx
+  onMapDrag?: () => void; // Notifies MapPage.tsx if the user pan the view on the map
 }
 
+const MAP_CENTER_DEFAULT: [number, number] = [44.801, 10.328];
+
 export function MapBackground({
-  center,
   isFollowing,
   onLocationUpdate,
   onMapReady,
@@ -45,7 +45,7 @@ export function MapBackground({
 
     // Map inizialization passing the reference to container
     const map = L.map(mapContainerRef.current, { zoomControl: false }).setView(
-      center,
+      MAP_CENTER_DEFAULT,
       15,
     );
 
