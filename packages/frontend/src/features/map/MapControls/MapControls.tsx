@@ -1,54 +1,9 @@
-import {
-  LocateFixed,
-  Locate,
-  SlidersHorizontal,
-  Plus,
-  Box,
-  Droplet,
-  Battery,
-  Feather,
-  Tv,
-} from "lucide-react";
+import { LocateFixed, Locate, SlidersHorizontal, Plus } from "lucide-react";
 import Button from "../../../components/Button/Button";
-import ChipGroup, {
-  type ChipItem,
-} from "../../../components/ChipGroup/ChipGroup";
+import { BinTypeChips } from "../../bins/BinTypeChips/BinTypeChips";
 import Tooltip from "../../../components/Tooltip/Tooltip";
-import { UI_TEXT } from "../../../constants/uiText";
+import { UI_TEXT } from "../../../utils/uiText";
 import "./MapControls.css";
-
-const FILTER_ITEMS: ChipItem[] = [
-  {
-    value: "paper",
-    label: UI_TEXT.categories.paper,
-    icon: <Box size={18} />,
-    tint: "paper",
-  },
-  {
-    value: "plastic",
-    label: UI_TEXT.categories.plastic,
-    icon: <Droplet size={18} />,
-    tint: "plastic",
-  },
-  {
-    value: "batteries",
-    label: UI_TEXT.categories.batteries,
-    icon: <Battery size={18} />,
-    tint: "batteries",
-  },
-  {
-    value: "clothes",
-    label: UI_TEXT.categories.clothes,
-    icon: <Feather size={18} />,
-    tint: "clothes",
-  },
-  {
-    value: "ewaste",
-    label: UI_TEXT.categories.ewaste,
-    icon: <Tv size={18} />,
-    tint: "ewaste",
-  },
-];
 
 interface MapControlsProps {
   isFollowing: boolean;
@@ -77,8 +32,7 @@ export function MapControls({
           <h1 className="bitcount-logo">{UI_TEXT.common.appName}</h1>
         </div>
 
-        <ChipGroup
-          items={FILTER_ITEMS}
+        <BinTypeChips
           value={selectedCategories}
           onValueChange={onSelectCategories}
           mode="single"
@@ -87,13 +41,16 @@ export function MapControls({
         />
 
         <div className="controls-top-right">
-          <Tooltip content={UI_TEXT.map.openFiltersTooltip} placement="left">
+          <Tooltip
+            content={UI_TEXT.filterBin.openFiltersTooltip}
+            placement="left"
+          >
             <Button
-              variant="icon"
+              variant="bubble"
               size="sm"
               onClick={onOpenFilters}
               isActive={hasActiveFilters}
-              aria-label={UI_TEXT.map.openFiltersAria}
+              aria-label={UI_TEXT.filterBin.openFiltersAria}
             >
               <SlidersHorizontal size={20} />
             </Button>
@@ -105,8 +62,8 @@ export function MapControls({
       <div className="controls-bottom-right">
         <Tooltip content={UI_TEXT.map.addBinTooltip} placement="left">
           <Button
-            variant="icon"
-            size="md"
+            variant="bubble"
+            size="sm"
             onClick={onAddBin}
             aria-label={UI_TEXT.map.addBinAria}
           >
@@ -123,7 +80,7 @@ export function MapControls({
           placement="left"
         >
           <Button
-            variant="icon"
+            variant="bubble"
             size="sm"
             onClick={onRecenter}
             isActive={isFollowing}

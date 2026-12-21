@@ -4,7 +4,7 @@ import { distanceMeters } from "../../utils/distance";
 import { getBinId, type Bin, type BinId } from "../../features/bins/BinsLayer/BinsLayer";
 import type { NewBinItem } from "../../features/bins/NewBinForm/NewBinForm";
 
-const DEFAULT_RADIUS = 150;
+export const DEFAULT_RADIUS = 150;
 
 export interface Coordinates {
   latitude: number;

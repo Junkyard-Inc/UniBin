@@ -22,14 +22,10 @@ export const UI_TEXT = {
   // Map and filters controls
   map: {
     quickFiltersAria: 'Filtri rapidi per tipologia di rifiuto',
-    openFiltersTooltip: 'Tutti i filtri',
-    openFiltersAria: 'Apri filtri avanzati',
     addBinTooltip: 'Segnala nuovo bidone',
     addBinAria: 'Segnala nuovo bidone',
     recenterActiveTooltip: 'Centratura attiva',
     recenterInactiveTooltip: 'Centra sulla tua posizione',
-    filtersDrawerTitle: 'Filtra i bidoni',
-    filtersDrawerSubtitle: 'Seleziona una o più categorie di rifiuti da visualizzare sulla mappa.',
   },
 
   // Bin details
@@ -51,6 +47,16 @@ export const UI_TEXT = {
     addReviewCta: 'Scrivi una recensione',
     reviewTagsLabel: 'Parole chiave (es. Pulito, Pieno)',
     reviewTagsPlaceholder: 'Aggiungi tag e premi Invio...',
+  },
+
+  filterBin: {
+    openFiltersTooltip: 'Tutti i filtri',
+    openFiltersAria: 'Apri filtri avanzati',
+    categLabel: 'Tipologia di rifiuti',
+    radiusLabel: 'Raggio di ricerca',
+    filtersDrawerTitle: 'Filtra i bidoni',
+    filtersDrawerSubtitle: 'Puoi filtrare su una o più categorie di rifiuti da visualizzare sulla mappa e modificare il raggio di ricerca',
+    error: 'Inserire un numero finito per il raggio.'
   },
 
   // New bin

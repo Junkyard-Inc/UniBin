@@ -10,3 +10,9 @@
       0 6px 18px #00000066;
   }
 }
+
+.filter-bins-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}

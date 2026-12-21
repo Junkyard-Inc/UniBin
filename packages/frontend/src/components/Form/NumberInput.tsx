@@ -1,5 +1,5 @@
 import { NumberInput as ArkNumberInput } from "@ark-ui/react/number-input";
-import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import "./NumberInput.css";
 
 export interface NumberInputProps {
