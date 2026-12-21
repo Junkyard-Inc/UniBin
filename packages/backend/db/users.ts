@@ -384,8 +384,13 @@ export async function getLatestUserRevID(reviewed_user: string): Promise<number 
 }
 
 // This function returns all the public user data given a specific ID
-export async function getUserData() {
+export async function getUserPublicData() {
+  // returns: username, picture, rank
+}
 
+// This function returns all the info that a logged user can see of himself
+export async function getUserDataSelf() {
+  // returns everything except: password, role, last_data_usage_reset, user_timezone,date_of_activation
 }
 
 // This function returns all the public user review data given a specific ID

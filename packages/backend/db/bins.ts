@@ -435,8 +435,8 @@ export async function getBinState(bin_id: number): Promise<string | null> {
 }
 
 // This function returns all the public trashbin data given a specific ID
-export async function getBinData() {
-
+export async function getBinData(long: number, lat: number, type: string) {
+  // returns: reporting_user(username), reviewing_user(username), type, reported_state, reviewed_at, reliable
 }
 
 // This function returns all the public bin review data given a specific ID
