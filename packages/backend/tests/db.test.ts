@@ -434,35 +434,49 @@ describe("reportGroupOfBins", () => {
 // reviewBin(bin_long, bin_lat, type, reviewing_user, reported_state)
 // ===========================================================================
 describe("reviewBin", () => {
+  // ---- Different-state path (the original "insert a new review" flow) ---
+
   test("inserts a review with the reported state and spends one counter", async () => {
     const u = await createUser("alice");
-    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, u, "Full");   // seed so getBinState returns a state
 
     const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Broken");
     expect(res).toBe("Trashbin reviewed successfully!");
 
-    const [row] = await connection`
-      SELECT s.state FROM bin_review r
-      JOIN bin_state s ON s.state_id = r.reported_state
+    // The new Broken review exists on the bin
+    const [brokenRow] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review
+      WHERE reviewed_bin = ${bin}
+        AND reported_state = (SELECT state_id FROM bin_state WHERE state = 'Broken')
     `;
-    expect(row!.state).toBe("Broken");
+    expect(brokenRow!.total).toBe(1);
+
+    // Counter spent (5 → 4); createReview doesn't touch the counter
     expect((await counters("alice")).bin_reviews).toBe(4);
   });
 
   test("refuses when the daily limit is reached", async () => {
     const u = await createUser("alice", { binReviews: 0 });
-    await createBin(u);
+    const bin = await createBin(u);
+    await createReview(bin, u, "Full");   // seed a state
 
-    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Full");
+    // Different state → hits the limit gate
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Broken");
     expect(res).toBe("You reached your daily limit for bins reviews");
-    expect(await reviewCount()).toBe(0);
+
+    // Only the seeded review exists
+    const [rc] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review WHERE reviewed_bin = ${bin}
+    `;
+    expect(rc!.total).toBe(1);
   });
 
-  test("fails when no bin exists at that position", async () => {
+  test("returns 'Cannot find bin' when no bin exists at that position", async () => {
     await createUser("alice");
 
     const res = await reviewBin(ROME.lng, ROME.lat, "Plastic", "alice", "Full");
-    expect(res).toBe("Something went wrong");
+    expect(res).toBe("Cannot find bin");
     expect(await reviewCount()).toBe(0);
   });
 
@@ -470,10 +484,17 @@ describe("reviewBin", () => {
     const u = await createUser("alice");
     await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
     const glass = await createBin(u, DUOMO.lng, DUOMO.lat, "Glass");
+    await createReview(glass, u, "Full");   // seed Glass so it has a state
 
-    await reviewBin(DUOMO.lng, DUOMO.lat, "Glass", "alice", "Full");
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Glass", "alice", "Broken");
+    expect(res).toBe("Trashbin reviewed successfully!");
 
-    const [row] = await connection`SELECT reviewed_bin FROM bin_review`;
+    const [row] = await connection`
+      SELECT reviewed_bin FROM bin_review
+      WHERE reported_state = (SELECT state_id FROM bin_state WHERE state = 'Broken')
+      ORDER BY bin_rev_id DESC
+      LIMIT 1
+    `;
     expect(row!.reviewed_bin).toBe(glass);
   });
 
@@ -483,6 +504,111 @@ describe("reviewBin", () => {
 
     const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "ghost", "Full");
     expect(res).toBe("No user found");
+    expect(await reviewCount()).toBe(0);
+  });
+
+  // ---- Same-state path (the new "upvote" flow) --------------------------
+
+  test("upvotes the latest review when the reported state matches", async () => {
+    const author = await createUser("alice");
+    await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+
+    const before = await latestBinReview(bin);
+
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "bob", "Full");
+    expect(res).toBe("Trashbin state confirmed");
+
+    // No new review inserted
+    const [rc] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review WHERE reviewed_bin = ${bin}
+    `;
+    expect(rc!.total).toBe(1);
+
+    // The existing review was upvoted
+    const after = await latestBinReview(bin);
+    expect(after.useful).toBe(before.useful + 1);
+    expect(after.not_useful).toBe(before.not_useful);
+  });
+
+  test("returns 'You already reported this state' for a self-confirm", async () => {
+    const author = await createUser("alice");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Full");
+    expect(res).toBe("You already reported this state");
+
+    // No state change, no upvote
+    const after = await latestBinReview(bin);
+    const [rc] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review WHERE reviewed_bin = ${bin}
+    `;
+    expect(rc!.total).toBe(1);
+  });
+
+  test("passes through reviewFeedback's rate-limit message on a second upvote", async () => {
+    const author = await createUser("alice");
+    await createUser("bob");
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+
+    // First upvote succeeds
+    expect(await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "bob", "Full"))
+      .toBe("Trashbin state confirmed");
+
+    // Second within one minute hits the rate limiter in reviewFeedback
+    expect(await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "bob", "Full"))
+      .toBe("User already gave a feedback less than one minute ago");
+  });
+
+  test("a user at their daily limit can still upvote a matching state", async () => {
+    // Upvotes bypass the daily review counter — only the different-state
+    // branch is gated by it.
+    const author = await createUser("alice");
+    await createUser("bob", { binReviews: 0 });   // bob has 0 reviews left
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "bob", "Full");
+    expect(res).toBe("Trashbin state confirmed");
+
+    // bob's counter is still 0 — the upvote didn't consume it
+    expect((await counters("bob")).bin_reviews).toBe(0);
+
+    // No new review
+    const [rc] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review WHERE reviewed_bin = ${bin}
+    `;
+    expect(rc!.total).toBe(1);
+  });
+
+  test("a user at their daily limit cannot insert a different state", async () => {
+    const author = await createUser("alice");
+    await createUser("bob", { binReviews: 0 });
+    const bin = await createBin(author, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, author, "Full");
+
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "bob", "Broken");
+    expect(res).toBe("You reached your daily limit for bins reviews");
+
+    const [rc] = await connection`
+      SELECT COUNT(*)::int AS total FROM bin_review WHERE reviewed_bin = ${bin}
+    `;
+    expect(rc!.total).toBe(1);
+  });
+
+  // ---- Precondition: bin has no reviews yet -----------------------------
+
+  test("returns 'Cannot find latest bin state' for a bin with no reviews", async () => {
+    // Documents the precondition: a bin must have at least one review
+    // (created via reportNewBin) before reviewBin can act on it.
+    const u = await createUser("alice");
+    await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");  // bare bin, no review
+
+    const res = await reviewBin(DUOMO.lng, DUOMO.lat, "Plastic", "alice", "Full");
+    expect(res).toBe("Cannot find latest bin state");
     expect(await reviewCount()).toBe(0);
   });
 });

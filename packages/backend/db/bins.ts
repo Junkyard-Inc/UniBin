@@ -139,16 +139,50 @@ export async function reportGroupOfBins(longitude: number, latitude: number, sta
 
 // This function must check first the user's daily limits, second if the user is near the bin and then if that is true it should insert the record into the db
 export async function reviewBin(bin_long: number, bin_lat: number, type: string, reviewing_user: string, reported_state: string) {
+  const bin = await getBinID(bin_long, bin_lat, type);
+  if (!bin) return "Cannot find bin";
+
   const [check] = await connection`
     SELECT bins_reported_today FROM trash_user WHERE username=${reviewing_user}
   `;
   if (!check) return "No user found";
+
+  const same_state = await getBinState(bin.bin_id);
+  if (!same_state) return "Cannot find latest bin state";
+
+  // Same state as the latest review: upvote instead of inserting
+  if (same_state === reported_state) {
+    // Fetch the latest review + the author's username in one query.
+    const [latestRev] = await connection`
+      SELECT br.bin_rev_id,
+             br.reviewed_at,
+             u.username AS author
+      FROM bin_review br
+      JOIN trash_user u ON u.user_id = br.reviewing_user
+      WHERE br.reviewed_bin = ${bin.bin_id}
+      ORDER BY br.reviewed_at DESC, br.bin_rev_id DESC
+      LIMIT 1
+    `;
+    if (!latestRev) return "Cannot find latest bin review";
+
+    // You can't upvote your own review, give a clearer message than
+    // reviewFeedback's generic "User already voted, or not allowed".
+    if (latestRev.author === reviewing_user) {
+      return "You already reported this state";
+    }
+
+    const feedback = await reviewFeedback(bin_long, bin_lat, type, latestRev.author,reviewing_user,true,latestRev.reviewed_at);
+    // reviewFeedback returns "Vote registered" on success, or one of its
+    // own messages (rate limit, not allowed, etc.) — pass them through.
+    if (feedback === "Vote registered") return "Trashbin state confirmed";
+    return feedback;
+  }
+
+  // Different state (same_state !== reported_state): insert a new review
+  if (!check) return "No user found";
   if (check.bins_reported_today <= 0) return "You reached your daily limit for bins reviews";
 
   try {
-    const bin = await getBinID(bin_long, bin_lat, type);
-    if (!bin) throw new Error("Cannot find bin");
-
     await connection.begin((tx) => insertBinReview(tx, bin.bin_id, reviewing_user, reported_state));
     return "Trashbin reviewed successfully!";
   } catch (e: any) {
@@ -158,7 +192,8 @@ export async function reviewBin(bin_long: number, bin_lat: number, type: string,
   }
 }
 
-// Does the writes and throws on any problem. The caller decides the transaction.
+// Does the writes and throws on any problem.
+// The caller decides the transaction.
 // Heper function used in reviewBin() and reportNewBin()
 async function insertBinReview(db: Db, binId: number, reviewing_user: string, reported_state: string) {
   const [review] = await db`
@@ -440,7 +475,7 @@ export async function getBinData(long: number, lat: number, type: string) {
 }
 
 // This function returns all the public bin review data given a specific ID
-export async function getBinRevData() {
+export async function getBinRevData(revID: number) {
 
 }
 
