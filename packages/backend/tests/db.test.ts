@@ -1897,6 +1897,70 @@ describe("computeUserRank", () => {
     // seniority is undefined → early `return "Calculation failed"`
     expect(await computeUserRank(9999)).toBe("Calculation failed");
   });
+
+  test("bin review feedbacks contribute to the rank (weighted by multiplier)", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const carol = await createUser("carol");
+
+    // Alice: 1 active bin → (1/1)*100*100 = 10000 pts
+    await createBin(alice, DUOMO.lng, DUOMO.lat, "Plastic");
+
+    // Bob reviews alice with vote 0.4999 → 0.4999*100*100 = 4999 pts
+    await connection`
+      INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
+      VALUES ('t', 'b', 0.4999, ${alice}, ${bob})
+    `;
+    // Base = 10000 + 4999 = 14999 → multiplier = 0.7 (range 12000–18000)
+
+    // Carol creates two bins + reviews so alice has something to feedback on
+    // (a voter cannot vote the same review twice, so we need two reviews)
+    const carolBin1 = await createBin(carol, ROME.lng, ROME.lat, "Plastic");
+    await createReview(carolBin1, carol, "Full");
+    const [rev1] = await connection`
+      SELECT bin_rev_id FROM bin_review WHERE reviewed_bin = ${carolBin1} LIMIT 1
+    `;
+
+    // Alice gives 1 feedback → 14999 + 0.7 = 14999.7 → still Troll (7500–15000)
+    await connection`
+      INSERT INTO bin_review_feedback (bin_review_id, voter, useful)
+      VALUES (${rev1!.bin_rev_id}, ${alice}, true)
+    `;
+
+    await computeUserRank(alice);
+    expect((await rankOf(alice)).rank_name).toBe("Troll Delle Discariche");
+
+    // Alice gives a 2nd feedback → 14999 + 1.4 = 15000.4 → crosses to Monnezzaro Jr
+    const carolBin2 = await createBin(carol, 9.193, 45.4641, "Glass");
+    await createReview(carolBin2, carol, "Full");
+    const [rev2] = await connection`
+      SELECT bin_rev_id FROM bin_review WHERE reviewed_bin = ${carolBin2} LIMIT 1
+    `;
+
+    await connection`
+      INSERT INTO bin_review_feedback (bin_review_id, voter, useful)
+      VALUES (${rev2!.bin_rev_id}, ${alice}, true)
+    `;
+
+    await computeUserRank(alice);
+    expect((await rankOf(alice)).rank_name).toBe("Monnezzaro Jr");
+  });
+
+  test("handles a user with feedback rows without error", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const bin = await createBin(bob, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, bob, "Full");
+    const [rev] = await connection`
+      SELECT bin_rev_id FROM bin_review WHERE reviewed_bin = ${bin} LIMIT 1
+    `;
+    await connection`
+      INSERT INTO bin_review_feedback (bin_review_id, voter, useful)
+      VALUES (${rev!.bin_rev_id}, ${alice}, true)
+    `;
+
+    expect(await computeUserRank(alice)).toBe("Calculation successful");
+  });
 });
 
 // ===========================================================================

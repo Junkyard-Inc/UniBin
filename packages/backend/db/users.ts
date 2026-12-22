@@ -213,8 +213,11 @@ export async function computeUserRank(userID: number) {
   // (N of reported bins still active/N of total reported bins)*100 (check if null)
   // (N of unreliable bins reviews/N of total bins review)*100 (check if null)
   // average vote across all of user's review that the user received (percent) (check if null)
+  //
+  // BONUSES:
   // user "seniority"
-  // numbers of users reviewed
+  // number of users reviewed
+  // number of feedback given to bin reviews
   //
   // The user starts at 0 pts = "Rifiuto Della Società"
   // The three percent values are multiplied by 100, so they can go from 0-100 to 0-10000
@@ -224,12 +227,34 @@ export async function computeUserRank(userID: number) {
   // the two values are multiplied using a multiplier (E.g. 1.2, 1.5, 1.8), otherwise the two values are multiplied using a divider (E.g. 0.7, 0.5, 0.3)
   // For every year that the user has been active on the platfrom +1000 points
   // For every user reviewed +100 pts
+  // For every feedback the user has given to a bin review +1 point
   // The points from years of activity and reviews are then multiplied using the bonus/malus multiplier and then added to the total points count
   //
   // Multipliers divided by points (<6000: 0.1; <12000: 0.4; <18000: 0.7; <24000: 1; <30000: 1.3)
 
   let total_pts: number = 0;
   let multiplier: number = 0;
+
+  const [seniority] = await connection`
+    SELECT EXTRACT(YEAR FROM age(CURRENT_DATE, date_of_activation))::int AS years
+    FROM trash_user
+    WHERE user_id = ${userID}
+    `;
+  // The COUNT(*) and AVG() querys return 0 if nothing is found,
+  // but this returns another value, so this check is mandatory
+  if (!seniority) return "Calculation failed";
+
+  const [n_users_reviewed] = await connection`
+    SELECT COUNT(*)::int AS total
+    FROM user_review
+    WHERE reviewing_user = ${userID}
+    `;
+
+  const [n_bin_rev_feedback] = await connection`
+    SELECT COUNT(*)::int as total
+    FROM bin_review_feedback
+    WHERE voter = ${userID}
+    `;
 
   const [bin_rep] = await connection`
     SELECT COUNT(*)::int AS total
@@ -272,20 +297,6 @@ export async function computeUserRank(userID: number) {
     total_pts += (usr_rev_avg.average * 100) * 100;
   }
 
-  const [seniority] = await connection`
-    SELECT EXTRACT(YEAR FROM age(CURRENT_DATE, date_of_activation))::int AS years
-    FROM trash_user
-    WHERE user_id = ${userID}
-    `;
-
-  if (!seniority) return "Calculation failed";
-
-  const [n_users_reviewed] = await connection`
-    SELECT COUNT(*)::int AS total
-    FROM user_review
-    WHERE reviewing_user = ${userID}
-    `;
-
   if (total_pts >= 0 && total_pts < 6000) {
     multiplier = 0.1;
   } else if (total_pts >= 6000 && total_pts < 12000) {
@@ -300,6 +311,7 @@ export async function computeUserRank(userID: number) {
 
   total_pts += (seniority.years * 1000) * multiplier;
   total_pts += (n_users_reviewed.total * 100) * multiplier;
+  total_pts += (n_bin_rev_feedback.total) * multiplier;
 
   /*const points = await connection`
     SELECT minimum_score
