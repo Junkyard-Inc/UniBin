@@ -84,7 +84,7 @@ const schema = `
     rank  INT NOT NULL,
     role  INT NOT NULL,
     new_bins_reported_today SMALLINT NOT NULL DEFAULT 0,
-    bins_reported_today SMALLINT NOT NULL DEFAULT 0,
+    bins_reviewed_today SMALLINT NOT NULL DEFAULT 0,
     users_reviewed_today SMALLINT NOT NULL DEFAULT 0,
     last_data_usage_reset TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
     user_timezone TEXT NOT NULL DEFAULT 'Europe/Rome',

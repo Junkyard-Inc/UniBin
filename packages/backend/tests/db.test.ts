@@ -113,8 +113,8 @@ function expectBins(bins: NearBin[] | null): NearBin[] {
 // reportNewBin(longitude, latitude, state, type, reporting_user)
 // ===========================================================================
 describe("reportNewBin", () => {
-  test("inserts an Active bin, a first review, and spends one of each counter", async () => {
-    await createUser("alice"); // counters: 5 / 5 / 5
+  test("inserts an Active bin and a first review, spending only the new-bins counter", async () => {
+    await createUser("alice");
 
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
     expect(res).toBe("New trashbin added successfully!");
@@ -128,8 +128,8 @@ describe("reportNewBin", () => {
     expect(bin!.status).toBe("Active");
 
     const c = await counters("alice");
-    expect(c.new_bins).toBe(4);
-    expect(c.bin_reviews).toBe(4);
+    expect(c.new_bins).toBe(4);      // spent
+    expect(c.bin_reviews).toBe(5);   // NOT spent — decrease_usage=false
   });
 
   test("stores longitude and latitude in the right order", async () => {
@@ -175,19 +175,20 @@ describe("reportNewBin", () => {
     expect(await binCount()).toBe(1);
   });
 
-  // UPDATED: the transaction throws REVIEW_LIMIT_REACHED, which is now mapped
-  // to the specific review-limit message (not the generic "Something went wrong").
-  test("inserts nothing when the review limit is reached", async () => {
+  test("a user with 0 review credits can still report a new bin", async () => {
+    // Reporting a new bin only spends new_bins_reported_today — the review
+    // counter is not touched (decrease_usage=false in reportNewBin).
     await createUser("alice", { binReviews: 0 });
 
     const res = await reportNewBin(DUOMO.lng, DUOMO.lat, "Full", "Plastic", "alice");
-    expect(res).toBe("You reached your daily limit for bins reviews");
-    expect(await binCount()).toBe(0);
-    expect(await reviewCount()).toBe(0);
+    expect(res).toBe("New trashbin added successfully!");
+
+    expect(await binCount()).toBe(1);
+    expect(await reviewCount()).toBe(1);
 
     const c = await counters("alice");
-    expect(c.new_bins).toBe(5);    // not spent
-    expect(c.bin_reviews).toBe(0);
+    expect(c.new_bins).toBe(4);     // spent
+    expect(c.bin_reviews).toBe(0);  // untouched — was 0, still 0
   });
 
   test("fails for an unknown bin type and changes nothing", async () => {
@@ -337,16 +338,21 @@ describe("reportGroupOfBins", () => {
     expect(await binCount()).toBe(0);
   });
 
-  test("refuses when binReviews is insufficient", async () => {
-    await createUser("alice", { binReviews: 1 }); // newBins stays at 5
+  test("binReviews no longer limits a group report — only new_bins does", async () => {
+    await createUser("alice", { binReviews: 1 });   // binReviews=1, newBins=5
     const res = await reportGroupOfBins(
       DUOMO.lng, DUOMO.lat,
       ["Full", "Empty"],
       ["Plastic", "Glass"],
       "alice",
     );
-    expect(res).toBe("Not enough daily reports left for this group");
-    expect(await binCount()).toBe(0);
+    // Both bins are new → only new_bins is spent (5 → 3)
+    expect(res).toBe("Group reported: 2 added, 0 reactivated, 0 already existed");
+    expect(await binCount()).toBe(2);
+
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(3);
+    expect(c.bin_reviews).toBe(1);   // untouched — was 1, still 1
   });
 
   test("returns 'No user found' for an unknown user", async () => {
@@ -373,7 +379,7 @@ describe("reportGroupOfBins", () => {
 
     const c = await counters("alice");
     expect(c.new_bins).toBe(3);
-    expect(c.bin_reviews).toBe(3);
+    expect(c.bin_reviews).toBe(5);   // unchanged — only new_bins is spent per bin
   });
 
   test("counts already-existing bins, keeps going, and only spends what was added", async () => {
@@ -392,7 +398,7 @@ describe("reportGroupOfBins", () => {
     // Only the second (Glass) bin actually spent a counter.
     const c = await counters("alice");
     expect(c.new_bins).toBe(4);
-    expect(c.bin_reviews).toBe(4);
+    expect(c.bin_reviews).toBe(5);   // unchanged
   });
 
   test("counts reactivated bins and does not spend counters for them", async () => {
@@ -1577,7 +1583,7 @@ describe("registerNewUser", () => {
     expect(res).toBe("User added successfully!");
 
     const [u] = await connection`
-      SELECT t.password, t.new_bins_reported_today AS nb, t.bins_reported_today AS br,
+      SELECT t.password, t.new_bins_reported_today AS nb, t.bins_reviewed_today AS br,
              t.users_reviewed_today AS ur, r.rank_name,
              r.daily_new_bins_report AS lim_nb, r.daily_bins_report AS lim_br,
              r.daily_users_review AS lim_ur
@@ -1778,7 +1784,7 @@ describe("computeUserRank", () => {
     const [r] = await connection`
       SELECT r.rank_name, r.daily_new_bins_report AS nb, r.daily_bins_report AS br,
              r.daily_users_review AS ur,
-             t.new_bins_reported_today AS t_nb, t.bins_reported_today AS t_br,
+             t.new_bins_reported_today AS t_nb, t.bins_reviewed_today AS t_br,
              t.users_reviewed_today AS t_ur
       FROM trash_user t JOIN user_rank r ON r.rank_id = t.rank
       WHERE t.user_id = ${userId}

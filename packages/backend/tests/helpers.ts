@@ -14,7 +14,7 @@ export function useCleanDb() {
 
 type UserOpts = {
   newBins?: number; // new_bins_reported_today
-  binReviews?: number; // bins_reported_today
+  binReviews?: number; // bins_reviewed_today
   userReviews?: number; // users_reviewed_today
   password?: string;
   yearsActive?: number; // moves date_of_activation back in time
@@ -30,7 +30,7 @@ export async function createUser(
   const [u] = await connection`
     INSERT INTO trash_user (
       email, username, password, rank, role,
-      new_bins_reported_today, bins_reported_today, users_reviewed_today,
+      new_bins_reported_today, bins_reviewed_today, users_reviewed_today,
       date_of_activation
     )
     SELECT
@@ -88,7 +88,7 @@ export async function createReview(
 export async function counters(username: string) {
   const [r] = await connection`
     SELECT new_bins_reported_today AS new_bins,
-           bins_reported_today     AS bin_reviews,
+           bins_reviewed_today     AS bin_reviews,
            users_reviewed_today    AS user_reviews
     FROM trash_user WHERE username = ${username}
   `;

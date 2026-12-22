@@ -141,7 +141,7 @@ export async function registerNewUser(email: string, username: string, password:
     const hash = await Bun.password.hash(password); // argon2id by default
     try {
       const [query] = await connection`
-        INSERT INTO trash_user (email, username, password, rank, role, new_bins_reported_today, bins_reported_today, users_reviewed_today, user_timezone)
+        INSERT INTO trash_user (email, username, password, rank, role, new_bins_reported_today, bins_reviewed_today, users_reviewed_today, user_timezone)
         SELECT
           ${clean_email}::TEXT,
           ${username}::TEXT,

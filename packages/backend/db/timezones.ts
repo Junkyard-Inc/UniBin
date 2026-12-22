@@ -27,7 +27,7 @@ export async function resetDailyUserData(username?: string): Promise<number> {
   const rows = await connection`
       UPDATE trash_user u
       SET new_bins_reported_today = r.daily_new_bins_report,
-          bins_reported_today     = r.daily_bins_report,
+          bins_reviewed_today     = r.daily_bins_report,
           users_reviewed_today    = r.daily_users_review,
           last_data_usage_reset   = now()
       FROM user_rank r

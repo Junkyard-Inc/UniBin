@@ -37,8 +37,8 @@ export async function reportNewBin(longitude: number, latitude: number, state: s
           `;
           if (!newBin) throw new Error("Nothing was inserted");
 
-          // first review: spends one review counter
-          await insertBinReview(tx, newBin.bin_id, reporting_user, state);
+          // first review: does not spend one review counter
+          await insertBinReview(tx, newBin.bin_id, reporting_user, state, false);
 
           // spends one new-bin counter
           const [spent] = await tx`
@@ -105,14 +105,14 @@ export async function reportGroupOfBins(longitude: number, latitude: number, sta
 
   // Refuse the whole group up front if the user can't afford it
   const [check] = await connection`
-    SELECT new_bins_reported_today AS new_bins, bins_reported_today AS bin_reviews
+    SELECT new_bins_reported_today AS new_bins
     FROM trash_user
     WHERE username = ${reporting_user}
   `;
   if (!check) {
     return "No user found";
   }
-  if (check.new_bins < types.length || check.bin_reviews < types.length) {
+  if (check.new_bins < types.length) {
     return "Not enough daily reports left for this group";
   }
 
@@ -143,7 +143,7 @@ export async function reviewBin(bin_long: number, bin_lat: number, type: string,
   if (!bin) return "Cannot find bin";
 
   const [check] = await connection`
-    SELECT bins_reported_today FROM trash_user WHERE username=${reviewing_user}
+    SELECT bins_reviewed_today FROM trash_user WHERE username=${reviewing_user}
   `;
   if (!check) return "No user found";
 
@@ -180,10 +180,10 @@ export async function reviewBin(bin_long: number, bin_lat: number, type: string,
 
   // Different state (same_state !== reported_state): insert a new review
   if (!check) return "No user found";
-  if (check.bins_reported_today <= 0) return "You reached your daily limit for bins reviews";
+  if (check.bins_reviewed_today <= 0) return "You reached your daily limit for bins reviews";
 
   try {
-    await connection.begin((tx) => insertBinReview(tx, bin.bin_id, reviewing_user, reported_state));
+    await connection.begin((tx) => insertBinReview(tx, bin.bin_id, reviewing_user, reported_state, true));
     return "Trashbin reviewed successfully!";
   } catch (e: any) {
     if (e.message === "REVIEW_LIMIT_REACHED") return "You reached your daily limit for bins reviews";
@@ -195,7 +195,7 @@ export async function reviewBin(bin_long: number, bin_lat: number, type: string,
 // Does the writes and throws on any problem.
 // The caller decides the transaction.
 // Heper function used in reviewBin() and reportNewBin()
-async function insertBinReview(db: Db, binId: number, reviewing_user: string, reported_state: string) {
+async function insertBinReview(db: Db, binId: number, reviewing_user: string, reported_state: string, decrease_usage: boolean) {
   const [review] = await db`
     INSERT INTO bin_review (reviewed_bin, reviewing_user, reported_state)
     SELECT
@@ -206,13 +206,15 @@ async function insertBinReview(db: Db, binId: number, reviewing_user: string, re
   `;
   if (!review) throw new Error("Review was not inserted");
 
-  const [spent] = await db`
-    UPDATE trash_user
-    SET bins_reported_today = bins_reported_today - 1
-    WHERE username=${reviewing_user} AND bins_reported_today > 0
-    RETURNING user_id
-  `;
-  if (!spent) throw new Error("REVIEW_LIMIT_REACHED");
+  if (decrease_usage) {
+    const [spent] = await db`
+      UPDATE trash_user
+      SET bins_reviewed_today = bins_reviewed_today - 1
+      WHERE username=${reviewing_user} AND bins_reviewed_today > 0
+      RETURNING user_id
+      `;
+    if (!spent) throw new Error("REVIEW_LIMIT_REACHED");
+  }
 }
 
 // TODO: The user can only vote a review once (should the user need to change its vote?)
