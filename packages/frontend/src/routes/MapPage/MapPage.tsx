@@ -20,6 +20,7 @@ import L from "leaflet";
 import {
   BinsError,
   type Coordinates,
+  DEFAULT_RADIUS,
   useBinsList,
 } from "../../services/Bins/useBinsList";
 
@@ -131,7 +132,10 @@ export function MapPage() {
         onOpenChange={setIsFiltersOpen}
         selectedCategories={bins.selectedCategories}
         radius={bins.radius}
-        onReset={() => bins.setSelectedCategories([])}
+        onReset={() => {
+          bins.setSelectedCategories([]);
+          bins.setRadius(DEFAULT_RADIUS);
+        }}
         onApply={(values: FilterBinsValues) => {
           bins.setSelectedCategories(values.selectedCategories);
           bins.setRadius(values.radius);

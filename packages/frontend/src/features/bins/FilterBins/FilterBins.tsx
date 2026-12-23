@@ -9,6 +9,7 @@ import { DEFAULT_RADIUS } from "../../../services/Bins/useBinsList";
 
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 50000;
+const RADIUS_STEP = 50;
 
 export interface FilterBinsValues {
   selectedCategories: string[];
@@ -98,6 +99,7 @@ export function FilterBins(props: FilterBinsProps) {
             min={MIN_RADIUS}
             max={MAX_RADIUS}
             suffix="m"
+            step={RADIUS_STEP}
             onValueChange={(value, numberValue) => {
               setRadius(value);
               if (radiusError && !(value === "" || Number.isNaN(numberValue))) {
