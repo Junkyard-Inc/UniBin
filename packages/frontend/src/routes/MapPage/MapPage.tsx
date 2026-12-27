@@ -5,28 +5,22 @@ import { MapControls } from "../../features/map/MapControls/MapControls";
 import FilterBins, {
   type FilterBinsValues,
 } from "../../features/bins/FilterBins/FilterBins";
-import NewBinForm, {
-  type NewBinItem,
-} from "../../features/bins/NewBinForm/NewBinForm";
+import NewBinForm from "../../features/bins/NewBinForm/NewBinForm";
 import RequiredAuthDialog from "../../features/auth/RequiredAuthDialog/RequiredAuthDialog";
 import { BinsLayer } from "../../features/bins/BinsLayer/BinsLayer";
-import {
-  toaster,
-  PopupToaster,
-} from "../../components/PopupToaster/PopupToaster";
+import { toaster } from "../../components/PopupToaster/PopupToaster";
 import L from "leaflet";
 
 // services
 import {
   BinsError,
-  type Coordinates,
   DEFAULT_RADIUS,
   useBinsList,
 } from "../../services/Bins/useBinsList";
 
 //style & constants
 import "./MapPage.css";
-import { UI_TEXT } from "../../utils";
+import { UI_TEXT, type NewBinItem, type Coordinates } from "../../utils";
 
 function handleNewBinsErrors(err: BinsError) {
   //console.error(err.message);
@@ -157,8 +151,6 @@ export function MapPage() {
         onSubmit={handleNewBinSubmit}
         isSubmitting={bins.isSubmitting}
       />
-
-      <PopupToaster />
     </div>
   );
 }

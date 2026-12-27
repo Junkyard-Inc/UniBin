@@ -4,16 +4,10 @@ import { BIN_TYPES, UI_TEXT } from "../../../utils";
 import Drawer from "../../../components/Drawer/Drawer";
 import Button from "../../../components/Button/Button";
 import BinTypeChips from "../BinTypeChips/BinTypeChips";
+import type { BinState, NewBinItem } from "../../../utils";
 
 //style
 import "./NewBinForm.css";
-
-export type BinCondition = "Full" | "Empty" | "Broken" | "Removed" | "Aflame";
-
-export interface NewBinItem {
-  type: string;
-  state: BinCondition;
-}
 
 interface NewBinsFormProps {
   isOpen: boolean;
@@ -24,7 +18,7 @@ interface NewBinsFormProps {
 }
 
 const BIN_STATES_OPTIONS = (
-  Object.keys(UI_TEXT.addBin.states) as BinCondition[]
+  Object.keys(UI_TEXT.addBin.states) as BinState[]
 ).map((value) => ({
   value,
   label: UI_TEXT.addBin.states[value],
@@ -33,7 +27,7 @@ const BIN_STATES_OPTIONS = (
 export function NewBinForm(props: NewBinsFormProps) {
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [stateByType, setStateByType] = useState<
-    Partial<Record<string, BinCondition>>
+    Partial<Record<string, BinState>>
   >({});
   const [errors, setErrors] = useState<{
     types?: string;
@@ -43,7 +37,7 @@ export function NewBinForm(props: NewBinsFormProps) {
   const onSelectedTypes = (next: string[]) => {
     setSelectedTypes(next);
     setStateByType((prev) => {
-      const nextState: Partial<Record<string, BinCondition>> = {};
+      const nextState: Partial<Record<string, BinState>> = {};
       for (const t of next) {
         const v = prev[t];
         if (v) nextState[t] = v;
@@ -111,7 +105,7 @@ export function NewBinForm(props: NewBinsFormProps) {
               onValueChange={(v) =>
                 setStateByType((prev) => ({
                   ...prev,
-                  [type]: v as BinCondition,
+                  [type]: v as BinState,
                 }))
               }
               placeholder={UI_TEXT.addBin.statePlaceholder}

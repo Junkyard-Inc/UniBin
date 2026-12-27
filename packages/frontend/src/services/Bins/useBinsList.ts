@@ -1,15 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { binsService, type BinInterface } from "./bins";
-import { distanceMeters } from "../../utils/distance";
-import { getBinId, type Bin, type BinId } from "../../features/bins/BinsLayer/BinsLayer";
-import type { NewBinItem } from "../../features/bins/NewBinForm/NewBinForm";
+import { getBinId } from "../../features/bins/BinsLayer/BinsLayer";
+import type { Bin, NewBinItem, Coordinates } from "../../utils";
 
 export const DEFAULT_RADIUS = 150;
-
-export interface Coordinates {
-  latitude: number;
-  longitude: number;
-}
 
 export interface SearchArea extends Coordinates {
   radius: number;
@@ -29,7 +23,7 @@ export function useBinsList(userPosition: Coordinates | null) {
   // filters
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [radius, setRadius] = useState<number>(DEFAULT_RADIUS);
-  const [selectedBinId, setSelectedBinId] = useState<BinId | null>(null);
+  const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
 
   // search result (raw) + the area it refers to
   const [allBins, setAllBins] = useState<BinInterface[]>([]);
@@ -68,13 +62,6 @@ export function useBinsList(userPosition: Coordinates | null) {
         ? allBins
         : allBins.filter((b) => selectedCategories.includes(b.type)),
     [allBins, selectedCategories],
-  );
-
-  /* Distance from the user, computed on demand (null if no position yet) */
-  const distanceFromUser = useCallback(
-    (bin: Coordinates): number | null =>
-      userPosition ? distanceMeters(userPosition, bin) : null,
-    [userPosition],
   );
 
   /* Insertion always uses the user's current position */
@@ -117,7 +104,6 @@ export function useBinsList(userPosition: Coordinates | null) {
     selectedBinId, setSelectedBinId,
     filteredBins,
     searchArea, isSearching, searchError, search,
-    distanceFromUser,
     insert, isSubmitting,
 		selectedBin, toggleBin,
   };

@@ -1,4 +1,5 @@
-import type { Bin } from "../../features/bins/BinsLayer/BinsLayer";
+import type { Bin } from "../../utils";
+import type { BinState, BinDetails } from "../../utils";
 
 // route to backend
 const BASE = "/api/bins";
@@ -20,6 +21,16 @@ const toBin = (d: BinDto): BinInterface => ({
   lng: d.longitude,
   searchDistance: d.distance,
 });
+
+interface BinDetailsDto {
+	reportingUser: string;
+  reviewingUser: string;
+  state: BinState;
+  lastReviewedAt: Date;
+  reliable: boolean;
+	type: string;
+
+}
 
 export const binsService = {
 	// Fetch all the bins inside a radius centered on (longitude, latitude)
@@ -44,7 +55,7 @@ export const binsService = {
 			rad: `${radius}`
 		});
 		for(const type of types) params.append("type", type);
-		console.log(`${BASE}?${params}`); //TODO: remove, debug
+		//console.log(`${BASE}?${params}`); //for debug reasons
 		return await fetch(`${BASE}?${params}`).then(async (res) => {
 			if(!res.ok) throw new Error(`${res.status}`, { cause: res.statusText});
 			const data: BinDto[] | null = await res.json();
@@ -65,6 +76,21 @@ export const binsService = {
 		});
 	},
 
+	// fetch a single bin details from its position and type
+	getBinDetails: async (longitude: number, latitude: number, type: string) => {
+		const params = new URLSearchParams({
+			lon: `${longitude}`, 
+			lat: `${latitude}`, 
+			type: `${type}`
+		});
+		return await fetch(`${BASE}?${params}`).then(async (res) => {
+			if(!res.ok) {
+				throw new Error(`${res.status}`, {cause: res.statusText});
+			}
 
+			// TODO: map BinDetailsDTO to BinDetails (insert distance using function)
+			const data: BinDetailsDto | null = await res.json();
+		});
+	},
 
 };

@@ -2,26 +2,19 @@ import { useEffect, useRef } from "react";
 import type { Layer, Map as LeafletMap } from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
-import "./BinsLayer.css";
 import { createBinMarker } from "./binMarker";
+import type { Bin } from "../../../utils";
 
-export interface Bin {
-  lat: number;
-  lng: number;
-  type: string;
-  status?: "active" | "removed";
-}
-
-export type BinId = string;
+import "./BinsLayer.css";
 
 // Identifies a bin with the same infos used by the backend (getBinID)
-export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): BinId =>
+export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): string =>
   `${b.type}:${b.lng}:${b.lat}`;
 
 interface BinsLayerProps {
   map: LeafletMap | null;
   bins: Bin[];
-  selectedBinId?: BinId | null;
+  selectedBinId?: string | null;
   onSelectBin?: (bin: Bin) => void;
 }
 

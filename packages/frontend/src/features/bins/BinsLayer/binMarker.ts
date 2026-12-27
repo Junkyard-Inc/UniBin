@@ -1,5 +1,5 @@
 import L, { type DivIcon, type Marker } from "leaflet";
-import type { Bin } from "./BinsLayer";
+import type { Bin } from "../../../utils";
 
 const SIZE: L.PointTuple = [30, 42];
 const ANCHOR: L.PointTuple = [15, 42];

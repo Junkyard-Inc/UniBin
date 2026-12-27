@@ -3,6 +3,7 @@ import { MapPage } from "./routes/MapPage/MapPage";
 import AppLayout from "./layout/AppLayout";
 import { AchievementPage } from "./routes/AchievementPage/AchievementPage";
 import { LoginPage } from "./routes/LoginPage/LoginPage";
+import { PopupToaster } from "./components/PopupToaster/PopupToaster";
 
 export function App() {
   return (
@@ -14,6 +15,7 @@ export function App() {
           <Route path="/achievements" element={<AchievementPage />} />
           <Route path="/login" element={<LoginPage />} />
         </Routes>
+        <PopupToaster />
       </AppLayout>
     </BrowserRouter>
   );
