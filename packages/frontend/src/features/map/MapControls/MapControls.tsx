@@ -12,6 +12,8 @@ interface MapControlsProps {
   onRecenter: () => void;
   onOpenFilters: () => void;
   onAddBin: () => void;
+  onSearchHere: () => void;
+  isSearching: boolean;
 }
 
 export function MapControls({
@@ -21,6 +23,8 @@ export function MapControls({
   onRecenter,
   onOpenFilters,
   onAddBin,
+  onSearchHere,
+  isSearching,
 }: MapControlsProps) {
   const hasActiveFilters = selectedCategories.length > 0;
 
@@ -39,22 +43,34 @@ export function MapControls({
           layout="scroll"
           ariaLabel={UI_TEXT.map.quickFiltersAria}
         />
-
-        <div className="controls-top-right">
-          <Tooltip
-            content={UI_TEXT.filterBin.openFiltersTooltip}
-            placement="left"
-          >
+        <div className="top-buttons">
+          <div className="search-here">
             <Button
-              variant="bubble"
+              className="search-btn"
+              variant="primary"
               size="sm"
-              onClick={onOpenFilters}
-              isActive={hasActiveFilters}
-              aria-label={UI_TEXT.filterBin.openFiltersAria}
+              onClick={onSearchHere}
+              disabled={isSearching}
             >
-              <SlidersHorizontal size={20} />
+              {isSearching ? UI_TEXT.map.searching : UI_TEXT.map.searchHere}
             </Button>
-          </Tooltip>
+          </div>
+          <div className="controls-top-right">
+            <Tooltip
+              content={UI_TEXT.filterBin.openFiltersTooltip}
+              placement="left"
+            >
+              <Button
+                variant="bubble"
+                size="sm"
+                onClick={onOpenFilters}
+                isActive={hasActiveFilters}
+                aria-label={UI_TEXT.filterBin.openFiltersAria}
+              >
+                <SlidersHorizontal size={20} />
+              </Button>
+            </Tooltip>
+          </div>
         </div>
       </div>
 

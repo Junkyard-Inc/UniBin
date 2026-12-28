@@ -19,6 +19,7 @@
   flex-direction: column;
   gap: 8px;
   padding-top: env(safe-area-inset-top, 12px);
+  pointer-events: none;
 }
 
 .top-bar {
@@ -49,10 +50,28 @@
     "ELXP" 0;
 }
 
+.top-buttons {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 16px;
+}
+
+.search-here {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-grow: 1;
+
+  .search-btn {
+    background-color: #7abb9a56;
+  }
+}
+
 .controls-top-right {
   display: flex;
   justify-content: flex-end;
   padding: 2px 0;
+  flex-shrink: 1;
 }
 
 .controls-bottom-right {
@@ -60,4 +79,5 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 12px;
+  pointer-events: none;
 }

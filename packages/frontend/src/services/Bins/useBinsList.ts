@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { binsService, type BinInterface } from "./bins";
-import { getBinId } from "../../features/bins/BinsLayer/BinsLayer";
-import type { Bin, NewBinItem, Coordinates } from "../../utils";
+import { type Bin, type NewBinItem, type Coordinates, getBinId } from "../../utils";
 
 export const DEFAULT_RADIUS = 150;
 

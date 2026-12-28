@@ -26,6 +26,8 @@ export const UI_TEXT = {
     addBinAria: 'Segnala nuovo bidone',
     recenterActiveTooltip: 'Centratura attiva',
     recenterInactiveTooltip: 'Centra sulla tua posizione',
+    searching: 'Caricamento in corso...',
+    searchHere: 'Trova i bidoni in questa zona',
   },
 
   // Bin details

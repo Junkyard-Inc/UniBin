@@ -3,13 +3,9 @@ import type { Layer, Map as LeafletMap } from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { createBinMarker } from "./binMarker";
-import type { Bin } from "../../../utils";
+import { type Bin, getBinId } from "../../../utils";
 
 import "./BinsLayer.css";
-
-// Identifies a bin with the same infos used by the backend (getBinID)
-export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): string =>
-  `${b.type}:${b.lng}:${b.lat}`;
 
 interface BinsLayerProps {
   map: LeafletMap | null;

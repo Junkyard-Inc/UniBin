@@ -25,6 +25,7 @@ export interface BinDetails {
   lastReviewedAt: Date;
   reliable: boolean;
   type: string;
+  position: Coordinates;
   distanceFromUser?: number;
 }
 
@@ -35,3 +36,7 @@ export interface BinDetailsState {
   missingSections: Array<"reporting" | "review">;
   errorMessage: string | null;
 }
+
+// Identifies a bin with the same infos used by the backend (getBinID)
+export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): string =>
+  `${b.type}:${b.lng}:${b.lat}`;
