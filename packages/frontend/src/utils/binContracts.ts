@@ -25,7 +25,6 @@ export interface BinDetails {
   reliable: boolean;
   type: string;
   position: Coordinates;
-  distanceFromUser?: number;
 }
 
 export interface BinDetailsState {
@@ -39,3 +38,24 @@ export interface BinDetailsState {
 // Identifies a bin with the same infos used by the backend (getBinID)
 export const getBinId = (b: Pick<Bin, "type" | "lat" | "lng">): string =>
   `${b.type}:${b.lng}:${b.lat}`;
+
+// parse bin infos from its id
+export function parseBinId(binId: string): Bin | null {
+  const parts = binId.split(":");
+  if (parts.length !== 3) return null;
+
+  // Reject empty or whitespace-only segments before converting to number and parsing
+  if (!parts.every((part) => part.trim().length > 0)) return null;
+
+  const [type, rawLng, rawLat] = parts;
+  if (!type || rawLng === undefined || rawLat === undefined) return null;
+
+  const lng = Number(rawLng);
+  const lat = Number(rawLat);
+
+  // Reject non-finite values and coordinates outside real world bounds
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+  if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+
+  return { type, lng, lat };
+}

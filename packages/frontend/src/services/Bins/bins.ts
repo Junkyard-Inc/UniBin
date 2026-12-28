@@ -1,5 +1,5 @@
 import type { Bin } from "../../utils";
-import type { BinState, BinDetails } from "../../utils";
+import type { BinState } from "../../utils";
 
 // route to backend
 const BASE = "/api/bins";
@@ -29,7 +29,6 @@ interface BinDetailsDto {
   lastReviewedAt: Date;
   reliable: boolean;
 	type: string;
-
 }
 
 export const binsService = {
@@ -88,8 +87,12 @@ export const binsService = {
 				throw new Error(`${res.status}`, {cause: res.statusText});
 			}
 
-			// TODO: map BinDetailsDTO to BinDetails (insert distance using function)
 			const data: BinDetailsDto | null = await res.json();
+			return {
+				data,
+				type,
+				position: {longitude, latitude},
+			};
 		});
 	},
 
