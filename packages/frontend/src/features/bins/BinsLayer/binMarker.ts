@@ -4,18 +4,11 @@ import type { Bin } from "../../../utils";
 const SIZE: L.PointTuple = [30, 42];
 const ANCHOR: L.PointTuple = [15, 42];
 
-export type BinStatus = "active" | "removed";
-
-function getBinStatus(bin: Bin): BinStatus {
-  return bin.status ?? "active";
-}
 
 export function getBinIcon(bin: Bin, selected: boolean): DivIcon {
-  const status = getBinStatus(bin);
   const className = [
     "bin-pin",
     `bin-pin--${bin.type}`,
-    `bin-pin--${status}`,
     selected ? "is-selected" : "",
   ]
     .filter(Boolean)

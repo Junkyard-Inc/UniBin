@@ -7,7 +7,6 @@ export interface Bin {
   lat: number;
   lng: number;
   type: string;
-  status?: "active" | "removed";
 }
 
 export interface NewBinItem {
