@@ -396,16 +396,57 @@ export async function getLatestUserRevID(reviewed_user: string): Promise<number 
 }
 
 // This function returns all the public user data given a specific ID
-export async function getUserPublicData() {
-  // returns: username, picture, rank
+export async function getUserPublicData(userID: number): Promise<{username: string, rank_name: string} | null> {
+  // returns: username, picture(WIP), rank
+  const [usr] = await connection`
+    SELECT u.username, ur.rank_name
+    FROM trash_user u
+    JOIN user_rank ur ON ur.rank_id = u.rank
+    WHERE u.user_id = ${userID}
+    LIMIT 1
+  `;
+
+  return usr ?? null;
 }
 
 // This function returns all the info that a logged user can see of himself
-export async function getUserDataSelf() {
-  // returns everything except: password, role, last_data_usage_reset, user_timezone,date_of_activation
+export async function getUserDataSelf(userID: number): Promise<{
+  email: string,
+  username: string,
+  rank_name: string,
+  new_bins_reported_today: number,
+  bins_reviewed_today: number,
+  users_reviewed_today: number
+} | null> {
+  // returns everything except: password, role, last_data_usage_reset, user_timezone, date_of_activation
+  const [usr] = await connection`
+    SELECT u.email, u.username, ur.rank_name, u.new_bins_reported_today, u.bins_reviewed_today, u.users_reviewed_today
+    FROM trash_user u
+    JOIN user_rank ur ON ur.rank_id = u.rank
+    WHERE u.user_id = ${userID}
+    LIMIT 1
+  `;
+
+  return usr ?? null;
 }
 
 // This function returns all the public user review data given a specific ID
-export async function getUserRevData() {
+export async function getUserRevData(revID: number): Promise<{
+  title: string,
+  body: string,
+  vote_percent: number,
+  date_time: Date,
+  reviewed_username: string,
+  reviewing_username: string
+} | null> {
+  const [usr_rev] = await connection`
+    SELECT ur.title, ur.body, (ur.vote::float * 100) as vote_percent, ur.date_time, reviewed.username AS reviewed_username, reviewing.username AS reviewing_username
+    FROM user_review ur
+    JOIN trash_user reviewed ON reviewed.user_id = ur.reviewed_user
+    JOIN trash_user reviewing ON reviewing.user_id = ur.reviewing_user
+    WHERE ur.user_rev_id = ${revID}
+    LIMIT 1
+  `;
 
+  return usr_rev ?? null;
 }

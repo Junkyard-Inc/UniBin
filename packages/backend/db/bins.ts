@@ -472,13 +472,93 @@ export async function getBinState(bin_id: number): Promise<string | null> {
 }
 
 // This function returns all the public trashbin data given a specific ID
-export async function getBinData(long: number, lat: number, type: string) {
-  // returns: reporting_user(username), reviewing_user(username), type, reported_state, reviewed_at, reliable
+export async function getBinData(binID: number): Promise<{
+  longitude: number,
+  latitude: number,
+  type: string,
+  username: string,
+  created_at: Date
+} | null> {
+
+  const [bin] = await connection`
+    SELECT ST_X(b.location::geometry) AS longitude, ST_Y(b.location::geometry) AS latitude, bt.type, u.username, b.created_at
+    FROM trashbin b
+    JOIN bin_type bt ON bt.type_id = b.type
+    JOIN trash_user u ON u.user_id = b.reporting_user
+    WHERE b.bin_id = ${binID}
+    LIMIT 1
+  `;
+
+  return bin ?? null;
+}
+
+// This function returns the details of a bin from the DB in the shape the frontend's
+// BinDetailsDto expects (camelCase aliases).
+// `position` is added by the route from the query params (this function only reads the row).
+export async function getBinDetails(binID: number): Promise<{
+  reportingUser: string;
+  reviewingUser: string;
+  state: string;
+  lastReviewedAt: Date;
+  reliable: boolean;
+  type: string;
+} | null> {
+  const [bin] = await connection`
+    SELECT
+      ru.username AS "reportingUser",
+      rvu.username AS "reviewingUser",
+      bs.state,
+      br.reviewed_at AS "lastReviewedAt",
+      br.reliable,
+      bt.type
+    FROM trashbin b
+    JOIN bin_type   bt  ON bt.type_id = b.type
+    JOIN trash_user ru  ON ru.user_id = b.reporting_user
+    JOIN bin_review br  ON br.bin_rev_id = (
+      SELECT bin_rev_id
+      FROM bin_review
+      WHERE reviewed_bin = b.bin_id
+      ORDER BY reviewed_at DESC, bin_rev_id DESC
+      LIMIT 1
+    )
+    JOIN trash_user rvu ON rvu.user_id = br.reviewing_user
+    JOIN bin_state  bs  ON bs.state_id = br.reported_state
+    WHERE b.bin_id = ${binID}
+  `;
+
+  return bin ?? null;
 }
 
 // This function returns all the public bin review data given a specific ID
-export async function getBinRevData(revID: number) {
+export async function getBinRevData(revID: number): Promise<{
+  longitude: number,
+  latitude: number,
+  reviewing_user: string,
+  reported_state: string,
+  useful: number,
+  not_useful: number,
+  reliable: boolean,
+  reviewed_at: Date
+} | null> {
 
+  const [bin_rev] = await connection`
+    SELECT
+      ST_X(b.location::geometry) AS longitude,
+      ST_Y(b.location::geometry) AS latitude,
+      u.username AS reviewing_user,
+      st.state AS reported_state,
+      br.useful,
+      br.not_useful,
+      br.reliable,
+      br.reviewed_at
+    FROM bin_review br
+    JOIN trashbin b ON b.bin_id = br.reviewed_bin
+    JOIN trash_user u ON u.user_id = br.reviewing_user
+    JOIN bin_state st ON st.state_id = br.reported_state
+    WHERE bin_rev_id = ${revID}
+  `;
+
+  return bin_rev ?? null;
 }
 
 //------------------------------------------------## Bin Search Functions ##----------------------------------------------------------

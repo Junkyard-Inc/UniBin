@@ -1,4 +1,10 @@
-import { getNearBinsPosition, searchBinsByType, getBinState, reportNewBin, reviewBin } from "../db";
+import {
+  getNearBinsPosition,
+  searchBinsByType,
+  getBinState,
+  reportNewBin,
+  reviewBin
+} from "../db";
 import { ok, fail, parseJson } from "../lib/response";
 import { withErrors } from "../middleware/errors";
 import { num, inRange } from "../lib/validate";
@@ -7,37 +13,46 @@ import { num, inRange } from "../lib/validate";
 
 export const binsRoutes = {
   // GET /api/bins/near?lon=9.19&lat=45.46&rad=1000
-  "/api/bins/near": withErrors(async (req) => {
-    const url = new URL(req.url);
-    const lon = inRange(num(url.searchParams.get("lon"), "lon"), -180, 180, "lon");
-    const lat = inRange(num(url.searchParams.get("lat"), "lat"), -180, 180, "lat");
-    const rad = num(url.searchParams.get("rad") ?? "1000", "rad");
+  "/api/bins/near": {
+    GET: withErrors(async (req) => {
+      const url = new URL(req.url);
+      const lon = inRange(num(url.searchParams.get("lon"), "lon"), -180, 180, "lon");
+      const lat = inRange(num(url.searchParams.get("lat"), "lat"), -90, 90, "lat");
+      const rad = num(url.searchParams.get("rad") ?? "1000", "rad");
 
-    const bins = await getNearBinsPosition(lon, lat, rad);
-    return ok(bins ?? []); // null → [] at the HTTP boundary
-  }),
+      const bins = await getNearBinsPosition(lon, lat, rad);
+      return ok(bins ?? []); // null → [] at the HTTP boundary
+    })
+  },
 
-  // GET /api/bins/search?lon&lat&rad&types=Plastic,Glass
-  "/api/bins/search": withErrors(async (req) => {
-    const url = new URL(req.url);
-    const lon = inRange(num(url.searchParams.get("lon"), "lon"), -180, 180, "lon");
-    const lat = inRange(num(url.searchParams.get("lat"), "lat"), -90, 90, "lat");
-    const rad = num(url.searchParams.get("rad") ?? "1000", "rad");
-    const types = (url.searchParams.get("types") ?? "").split(",").filter(Boolean);
+  // GET /api/bins/search?lon=9.19&lat=45.46&rad=1000&types=Plastic,Glass
+  "/api/bins/search": {
+    GET: withErrors(async (req) => {
+      const url = new URL(req.url);
+      const lon = inRange(num(url.searchParams.get("lon"), "lon"), -180, 180, "lon");
+      const lat = inRange(num(url.searchParams.get("lat"), "lat"), -90, 90, "lat");
+      const rad = num(url.searchParams.get("rad") ?? "1000", "rad");
 
-    const bins = await searchBinsByType(lon, lat, rad, types);
-    return ok(bins ?? []);
-  }),
+      const typesParam = url.searchParams.get("types");
+      const types = typesParam ? typesParam.split(",").map(s => s.trim()).filter(Boolean) : [];
+      if (types.length === 0) {
+        return fail("types is required for /search, use /near for unfiltered", 400, "VALIDATION");
+      }
+
+      const bins = await searchBinsByType(lon, lat, rad, types);
+      return ok(bins ?? []);
+    })
+  },
 
   // GET /api/bins/:id/state
-  "/api/bins/:id/state": withErrors(async (req) => {
+  /*"/api/bins/:id/state": withErrors(async (req) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return fail("Invalid bin id", 400);
 
     const state = await getBinState(id);
     if (state === null) return fail("Bin not found or has no reviews", 404);
     return ok({ state });
-  }),
+    }),
 
   // POST /api/bins
   "/api/bins": {
@@ -76,5 +91,5 @@ export const binsRoutes = {
       if (res === "Cannot find bin") return fail(res, 404);
       return fail(res, 400);
     }),
-  },
+  },*/
 };

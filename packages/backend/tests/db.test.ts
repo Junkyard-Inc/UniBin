@@ -31,7 +31,13 @@ import {
   isValidTimezone,
   resetDailyUserData,
   updateUserTimezone,
-  startUserRequest
+  startUserRequest,
+  getBinData,
+  getBinDetails,
+  getBinRevData,
+  getUserPublicData,
+  getUserDataSelf,
+  getUserRevData,
 } from '../db';
 
 useCleanDb();
@@ -1453,6 +1459,116 @@ describe("searchBinsByType", () => {
   });
 });
 
+// ===========================================================================
+// getBinData()
+// ===========================================================================
+
+describe("getBinData", () => {
+  test("returns the public row for a known bin", async () => {
+    const alice = await createUser("alice");
+    const bin = await createBin(alice, DUOMO.lng, DUOMO.lat, "Plastic");
+
+    const d = await getBinData(bin);
+    expect(d).not.toBeNull();
+    expect(d!.type).toBe("Plastic");
+    expect(d!.username).toBe("alice");
+    expect(d!.longitude).toBeCloseTo(DUOMO.lng, 4);
+    expect(d!.latitude).toBeCloseTo(DUOMO.lat, 4);
+    expect(d!.created_at).toBeInstanceOf(Date);
+  });
+
+  test("returns null for an unknown bin (missing destructuring returns [] instead)", async () => {
+    expect(await getBinData(9999)).toBeNull();
+  });
+
+  test("does not expose email or password", async () => {
+    const alice = await createUser("alice");
+    const bin = await createBin(alice, DUOMO.lng, DUOMO.lat, "Plastic");
+
+    const d = await getBinData(bin);
+    expect(d).not.toHaveProperty("email");
+    expect(d).not.toHaveProperty("password");
+  });
+});
+
+// ===========================================================================
+// getBinDetails()
+// ===========================================================================
+
+describe("getBinDetails", () => {
+  test("returns camelCase aliases, not lowercased ones", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const bin = await createBin(alice, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, bob, "Full");
+
+    const d = await getBinDetails(bin);
+    expect(d).not.toBeNull();
+    // These fail unless the SQL aliases are double-quoted
+    expect(d!.reportingUser).toBe("alice");
+    expect(d!.reviewingUser).toBe("bob");
+    expect(d!.lastReviewedAt).toBeInstanceOf(Date);
+    expect(d!.state).toBe("Full");
+    expect(d!.reliable).toBe(true);
+    expect(d!.type).toBe("Plastic");
+  });
+
+  test("returns null for an unknown bin", async () => {
+    expect(await getBinDetails(9999)).toBeNull();
+  });
+
+  test("picks the latest review", async () => {
+    const u = await createUser("alice");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, u, "Full",   10);
+    await createReview(bin, u, "Broken",  1);
+
+    expect((await getBinDetails(bin))!.state).toBe("Broken");
+  });
+});
+
+// ===========================================================================
+// getBinRevData()
+// ===========================================================================
+
+describe("getBinRevData", () => {
+  test("returns the review data for a known review", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const bin = await createBin(alice, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, bob, "Broken");
+
+    const [rev] = await connection`SELECT bin_rev_id FROM bin_review LIMIT 1`;
+    const d = await getBinRevData(rev!.bin_rev_id);
+
+    expect(d).not.toBeNull();
+    expect(d!.longitude).toBeCloseTo(DUOMO.lng, 4);
+    expect(d!.latitude).toBeCloseTo(DUOMO.lat, 4);
+    expect(d!.reviewing_user).toBe("bob");
+    expect(d!.reported_state).toBe("Broken");
+    expect(d!.useful).toBe(1);
+    expect(d!.not_useful).toBe(1);
+    expect(d!.reliable).toBe(true);
+    expect(d!.reviewed_at).toBeInstanceOf(Date);
+  });
+
+  test("returns null for an unknown review", async () => {
+    expect(await getBinRevData(9999)).toBeNull();
+  });
+
+  test("reflects vote counters", async () => {
+    const u = await createUser("alice");
+    const bin = await createBin(u, DUOMO.lng, DUOMO.lat, "Plastic");
+    await createReview(bin, u, "Full", 0, { useful: 1, notUseful: 5 });
+
+    const [rev] = await connection`SELECT bin_rev_id FROM bin_review LIMIT 1`;
+    const d = await getBinRevData(rev!.bin_rev_id);
+    expect(d!.useful).toBe(1);
+    expect(d!.not_useful).toBe(5);
+    expect(d!.reliable).toBe(false);
+  });
+});
+
 // ###########################################################################
 // ## User Related Functions
 // ###########################################################################
@@ -2034,6 +2150,111 @@ describe("getLatestUserRevID", () => {
     `;
 
     expect(await getLatestUserRevID("bob")).toBe(newer!.user_rev_id);
+  });
+});
+
+// ===========================================================================
+// getUserPublicData()
+// ===========================================================================
+
+describe("getUserPublicData", () => {
+  test("returns username + rank for a known user", async () => {
+    const id = await createUser("alice");
+
+    const u = await getUserPublicData(id);
+    expect(u).not.toBeNull();
+    expect(u!.username).toBe("alice");
+    expect(u!.rank_name).toBe("Rifiuto Della Società");
+  });
+
+  test("returns null for an unknown user", async () => {
+    expect(await getUserPublicData(9999)).toBeNull();
+  });
+
+  test("does not expose email or password", async () => {
+    const id = await createUser("alice");
+    const u = await getUserPublicData(id);
+    expect(u).not.toHaveProperty("email");
+    expect(u).not.toHaveProperty("password");
+  });
+});
+
+// ===========================================================================
+// getUserDataSelf()
+// ===========================================================================
+
+describe("getUserDataSelf", () => {
+  test("returns the self-view data with the current counters", async () => {
+    const id = await createUser("alice", { newBins: 3, binReviews: 2, userReviews: 4 });
+
+    const u = await getUserDataSelf(id);
+    expect(u).not.toBeNull();
+    expect(u!.username).toBe("alice");
+    expect(u!.email).toBe("alice@test.com");
+    expect(u!.rank_name).toBe("Rifiuto Della Società");
+    expect(u!.new_bins_reported_today).toBe(3);
+    expect(u!.bins_reviewed_today).toBe(2);
+    expect(u!.users_reviewed_today).toBe(4);
+  });
+
+  test("returns null for an unknown user", async () => {
+    expect(await getUserDataSelf(9999)).toBeNull();
+  });
+
+  test("does not expose password or role", async () => {
+    const id = await createUser("alice");
+    const u = await getUserDataSelf(id);
+    expect(u).not.toHaveProperty("password");
+    expect(u).not.toHaveProperty("role");
+    expect(u).not.toHaveProperty("last_data_usage_reset");
+    expect(u).not.toHaveProperty("user_timezone");
+  });
+});
+
+// ===========================================================================
+// getUserRevData()
+// ===========================================================================
+
+describe("getUserRevData", () => {
+  test("returns the review with a numeric vote_percent (not a string)", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const [rev] = await connection`
+      INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
+      VALUES ('Great', 'Helpful', 0.75, ${bob}, ${alice})
+      RETURNING user_rev_id
+    `;
+
+    const d = await getUserRevData(rev!.user_rev_id);
+    expect(d).not.toBeNull();
+    expect(d!.title).toBe("Great");
+    expect(d!.body).toBe("Helpful");
+    // Without ::float, `vote * 100` returns numeric → string "75.0000"
+    expect(typeof d!.vote_percent).toBe("number");
+    expect(d!.vote_percent).toBeCloseTo(75, 2);
+    expect(d!.date_time).toBeInstanceOf(Date);
+    expect(d!.reviewed_username).toBe("bob");
+    expect(d!.reviewing_username).toBe("alice");
+  });
+
+  test("returns null for an unknown review", async () => {
+    expect(await getUserRevData(9999)).toBeNull();
+  });
+
+  test("resolves both usernames via JOIN", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const [rev] = await connection`
+      INSERT INTO user_review (title, body, vote, reviewed_user, reviewing_user)
+      VALUES ('t', 'b', 0.5, ${bob}, ${alice})
+      RETURNING user_rev_id
+    `;
+
+    const d = await getUserRevData(rev!.user_rev_id);
+    expect(typeof d!.reviewed_username).toBe("string");
+    expect(typeof d!.reviewing_username).toBe("string");
+    expect(d!.reviewed_username).toBe("bob");
+    expect(d!.reviewing_username).toBe("alice");
   });
 });
 
