@@ -19,7 +19,7 @@ export function withErrors(handler: Handler): Handler {
         return fail(e.message, 400, "VALIDATION");
       }
 
-      // Anything else is a genuine bug or a DB failure → log + 500.
+      // Anything else is a bug or a DB failure → log + 500.
       console.error(`[${req.method}] ${new URL(req.url).pathname}`, e);
       return fail("Internal server error", 500, "INTERNAL");
     }

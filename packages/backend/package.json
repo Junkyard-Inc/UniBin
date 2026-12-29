@@ -20,6 +20,7 @@
     "typescript": "^7"
   },
   "dependencies": {
+    "@unibin/shared": "workspace:*",
     "figlet": "1.11.4"
   }
 }

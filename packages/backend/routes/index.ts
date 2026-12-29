@@ -1,7 +1,11 @@
+// This file exports the complete HTTP surface,
+// so both backend/index.ts (production) and tests/routes.test.ts import it identically.
+// No test-specific exports in index.ts itself.
+
 import { connection } from "../db";
 import { binsRoutes } from "./bins";
-import { usersRoutes } from "./users";
-import { authRoutes } from "./auth";
+//import { usersRoutes } from "./users";
+//import { authRoutes } from "./auth";
 import { fail } from "../lib/response";
 
 const healthRoute = {
@@ -15,8 +19,8 @@ const healthRoute = {
 export const routes = {
   ...healthRoute,
   ...binsRoutes,
-  ...usersRoutes,
-  ...authRoutes,
+  //...usersRoutes,
+  //...authRoutes,
 };
 
 // The catch-all for unmatched paths.

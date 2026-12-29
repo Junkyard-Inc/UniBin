@@ -17,14 +17,14 @@ export class ValidationError extends Error {
 }
 
 export function num(v: string | null, name: string): number {
-  if (v === null || v.trim() === "") throw new Error(`${name} is required`);
+  if (v === null || v.trim() === "") throw new ValidationError(`${name} is required`);
   const n = Number(v);
-  if (!Number.isFinite(n)) throw new Error(`${name} must be a number`);
+  if (!Number.isFinite(n)) throw new ValidationError(`${name} must be a number`);
   return n;
 }
 
 export function inRange(n: number, min: number, max: number, name: string): number {
-  if (n < min || n > max) throw new Error(`${name} must be between ${min} and ${max}`);
+  if (n < min || n > max) throw new ValidationError(`${name} must be between ${min} and ${max}`);
   return n;
 }
 
