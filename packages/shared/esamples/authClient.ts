@@ -70,6 +70,16 @@ export const authClient = {
   // Authenticate with existing credentials. Sets a fresh session cookie.
   //
   // Body: { username, password, timezone? }
+  //
+  // timezone is OPTIONAL but should be sent — this is how the backend
+  // learns about timezone changes since the last login (user traveled,
+  // device TZ changed, OS update). The server calls
+  // startUserRequest(username, timezone) → updateUserTimezone(), which:
+  //   - validates the zone (invalid → silently ignored, login still succeeds)
+  //   - settles any pending daily-counter reset under the OLD zone first
+  //   - stores the new zone, so the next midnight rollover uses it
+  // If omitted, the stored zone is not updated (remains what it was).
+  //
   // 200:  { user: AuthUser } + Set-Cookie
   // 401:  INVALID_CREDENTIALS (wrong password OR unknown username —
   //       deliberately indistinguishable, no user enumeration)

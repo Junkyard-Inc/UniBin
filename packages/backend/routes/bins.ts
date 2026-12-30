@@ -4,15 +4,18 @@ import {
   searchBinsByType,
   getBinState,
   reportNewBin,
-  reviewBin
+  reviewBin,
+  startUserRequest
 } from "../db";
 import { ok, fail, parseJson } from "../lib/response";
 import { withErrors } from "../middleware/errors";
 import { num, inRange } from "../lib/validate";
-//import { requireUser } from "../middleware/auth";
+import { requireUser } from "../middleware/auth";
 
 
 export const binsRoutes = {
+  // ── Static paths first ─────────────────────────────────────────────
+
   // GET /api/bins/near?lon=9.19&lat=45.46&rad=1000
   "/api/bins/near": {
     GET: withErrors(async (req) => {
@@ -45,6 +48,52 @@ export const binsRoutes = {
     })
   },
 
+  // ── Root ──────────────────────────────────────────────────────────
+
+  // POST /api/bins
+  "/api/bins": {
+    POST: withErrors(async (req) => {
+      const user = await requireUser(req); // throws 401 if unauthenticated
+      const body = await parseJson<{
+        lon: number; lat: number; state: string; type: string;
+      }>(req);
+      if (!body) return fail("Invalid JSON body", 400, "INVALID_JSON");
+
+      // Refresh the daily counters if the user has crossed their local
+      // midnight since the last request. Otherwise a stale counter (possibly
+      // 0) from yesterday would make reportNewBin refuse the report, even
+      // though the reset is due.
+      await startUserRequest(user.username);
+
+      // parseJson doe not guarantee that the "parameters" are of the right type
+      if (typeof body.lon !== "number" || !Number.isFinite(body.lon)) {
+        return fail("lon must be a number", 400, "VALIDATION");
+      }
+      if (typeof body.lat !== "number" || !Number.isFinite(body.lat)) {
+        return fail("lat must be a number", 400, "VALIDATION");
+      }
+      if (typeof body.state !== "string" || body.state.trim() === "") {
+        return fail("state is required", 400, "VALIDATION");
+      }
+      if (typeof body.type !== "string" || body.type.trim() === "") {
+        return fail("type is required", 400, "VALIDATION");
+      }
+
+      const res = await reportNewBin(body.lon, body.lat, body.state, body.type, user.username);
+
+      // Map the db-layer business string to HTTP status.
+      if (res === "New trashbin added successfully!") return ok({ message: res }, 201);
+      if (res === "Trashbin reactivated") return ok({ message: res }, 200);
+      if (res === "Trashbin already exists") return fail(res, 409, "ALREADY_EXISTS");
+      if (res === "No user found") return fail(res, 404, "NOT_FOUND");
+      if (res.startsWith("You reached your daily limit")) return fail(res, 429, "RATE_LIMIT");
+      if (res === "Something went wrong") return fail(res, 500, "INTERNAL");
+      return fail(res, 400, "VALIDATION");
+    }),
+  },
+
+  // ── Parameterized paths last ──────────────────────────────────────
+
   // Using BunRequest cause type Request does not support parameters
   // GET /api/bins/:id/state
   "/api/bins/:id/state": {
@@ -58,27 +107,8 @@ export const binsRoutes = {
     })
   },
 
-  // POST /api/bins
-  /*"/api/bins": {
-    POST: withErrors(async (req) => {
-      const user = requireUser(req); // throws 401 if unauthenticated
-      const body = await parseJson<{
-        lon: number; lat: number; state: string; type: string;
-      }>(req);
-      if (!body) return fail("Invalid JSON body", 400);
-
-      const res = await reportNewBin(body.lon, body.lat, body.state, body.type, user.username);
-
-      // Map the db-layer business string to HTTP status.
-      if (res === "New trashbin added successfully!") return ok({ message: res }, 201);
-      if (res === "No user found") return fail(res, 404);
-      if (res.startsWith("You reached your daily limit")) return fail(res, 429);
-      return fail(res, 400);
-    }),
-  },
-
   // POST /api/bins/:id/reviews
-  "/api/bins/:id/reviews": {
+  /*"/api/bins/:id/reviews": {
     POST: withErrors(async (req) => {
       const user = requireUser(req);
       const body = await parseJson<{

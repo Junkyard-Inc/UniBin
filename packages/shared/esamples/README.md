@@ -71,6 +71,26 @@ JS can't read the cookie (`HttpOnly`), which is the point.
 If the frontend and backend are ever on different origins, add `credentials: "include"` to every fetch, but that's a "don't do this unless necessary" path (CORS + SameSite=None + Secure are all needed together and easy to get wrong). 
 The dev proxy in `frontend/index.ts` keeps them same-origin on purpose.
 
+## Timezone
+
+The daily-counter reset fires at the user's **local** midnight, not UTC.
+The stored zone comes from `trash_user.timezone` and is refreshed in two places:
+
+- **Register** — `registerNewUser(..., timezone?)` validates and stores it
+  (falls back to `Europe/Rome` on invalid/missing).
+- **Login** — `userLogin(..., timezone?)` → `startUserRequest` →
+  `updateUserTimezone`. The server validates, settles any pending reset
+  under the OLD zone, then stores the new zone. An invalid zone is
+  silently ignored (login still succeeds); an omitted zone leaves the
+  stored one unchanged.
+
+The frontend should send the browser's current zone on both calls:
+
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+
+If you omit it on login, the stored zone just stays whatever it was, no error, no update. 
+That's the only consequence of forgetting.
+
 ## Route table
 
 Read-only (no auth needed):

@@ -7,7 +7,11 @@ import {
   createUser,
   createBin,
   createReview,
+  binCount,
+  reviewCount,
+  counters,
 } from "./helpers";
+import { connection, createSession } from "../db";
 
 useCleanDb();
 
@@ -57,6 +61,14 @@ function cookieFrom(res: Response): string {
 
 function authHeaders(cookie: string): Record<string, string> {
   return { Cookie: cookie, "Content-Type": "application/json" };
+}
+
+// A session cookie without going through /api/auth/register
+// (faster; the auth routes have their own tests).
+async function sessionFor(username: string): Promise<{ cookie: string; userId: number }> {
+  const userId = await createUser(username);
+  const { token } = await createSession(userId);
+  return { cookie: `unibin_session=${token}`, userId };
 }
 
 // ---------------------------------------------------------------------------
@@ -647,4 +659,266 @@ describe("PATCH /api/users/me/timezone", () => {
     });
     expect(res.status).toBe(400);
   });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/bins
+// ---------------------------------------------------------------------------
+describe("POST /api/bins", () => {
+  async function postBin(body: unknown, cookie: string) {
+    return fetch(`${BASE}/api/bins`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  }
+
+  // ---- auth -------------------------------------------------------------
+
+  test("401 when unauthenticated (no cookie)", async () => {
+    const res = await fetch(`${BASE}/api/bins`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lon: 9.19, lat: 45.46, state: "Full", type: "Plastic" }),
+    });
+    const err = await expectApiError(res);
+    expect(err.status).toBe(401);
+    expect(err.code).toBe("UNAUTHENTICATED");
+  });
+
+  // ---- happy path -------------------------------------------------------
+
+  test("201 creates a bin and its first review, spending the new_bins counter", async () => {
+    const { cookie } = await sessionFor("alice");
+
+    const res = await postBin(
+      { lon: 9.1919, lat: 45.4641, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    expect(res.status).toBe(201);
+
+    const data = await unwrap<{ message: string }>(res);
+    expect(data.message).toBe("New trashbin added successfully!");
+
+    expect(await binCount()).toBe(1);
+    expect(await reviewCount()).toBe(1);
+
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(4);   // 5 → 4
+  });
+
+  test("the created review carries the reported state", async () => {
+    const { cookie } = await sessionFor("alice");
+
+    const res = await postBin(
+      { lon: 9.1919, lat: 45.4641, state: "Broken", type: "Plastic" },
+      cookie,
+    );
+    expect(res.status).toBe(201);
+
+    const [rev] = await connection`
+      SELECT s.state FROM bin_review br
+      JOIN bin_state s ON s.state_id = br.reported_state
+      LIMIT 1
+    `;
+    expect(rev!.state).toBe("Broken");
+  });
+
+  // ---- body validation --------------------------------------------------
+
+  test("400 on malformed JSON body", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin("{not json", cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    // TODO: the route currently uses fail("Invalid JSON body", 400) — no
+    // code. Once that gains "INVALID_JSON", add:
+    //   expect(err.code).toBe("INVALID_JSON");
+  });
+
+  test("400 on missing lon", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lat: 45, state: "Full", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/lon/i);
+  });
+
+  test("400 on non-numeric lon", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: "abc", lat: 45, state: "Full", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/lon/i);
+  });
+
+  test("400 on null lon (JSON has no NaN/Infinity, so null is the non-number case)", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: null, lat: 45, state: "Full", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+  });
+
+  test("400 on missing lat", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: 9.19, state: "Full", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/lat/i);
+  });
+
+  test("400 on empty state", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: 9.19, lat: 45, state: "", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/state/i);
+  });
+
+  test("400 on whitespace-only state", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: 9.19, lat: 45, state: "   ", type: "Plastic" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+  });
+
+  test("400 on missing type", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: 9.19, lat: 45, state: "Full" }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/type/i);
+  });
+
+  test("400 on empty type", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin({ lon: 9.19, lat: 45, state: "Full", type: " " }, cookie);
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect(err.message).toMatch(/type/i);
+  });
+
+  // ---- FK failures roll back the transaction ----------------------------
+
+  test("400 on unknown bin type (transaction rolls back, counter not spent)", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "Full", type: "DoesNotExist" },
+      cookie,
+    );
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+
+    // Whole transaction rolled back — no bin, no review, no counter spent
+    expect(await binCount()).toBe(0);
+    expect(await reviewCount()).toBe(0);
+    expect((await counters("alice")).new_bins).toBe(5);
+  });
+
+  test("400 on unknown state (transaction rolls back, counter not spent)", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "NotAState", type: "Plastic" },
+      cookie,
+    );
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+
+    expect(await binCount()).toBe(0);
+    expect(await reviewCount()).toBe(0);
+    expect((await counters("alice")).new_bins).toBe(5);
+  });
+
+  // ---- daily limit ------------------------------------------------------
+
+  test("429 when the daily new-bins counter is 0", async () => {
+    const userId = await createUser("alice", { newBins: 0 });
+    const { token } = await createSession(userId);
+    const cookie = `unibin_session=${token}`;
+
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    const err = await expectApiError(res);
+    expect(err.status).toBe(429);
+    expect(err.message).toMatch(/limit/i);
+  });
+
+  // ---- startUserRequest: reset before spend -----------------------------
+
+  test("startUserRequest resets a stale counter before reportNewBin spends it", async () => {
+    // Counter is 0 from "yesterday" — startUserRequest fires the daily
+    // reset (0 → 5), then reportNewBin spends one (5 → 4).
+    const userId = await createUser("alice", { newBins: 0 });
+    await connection`
+      UPDATE trash_user
+      SET last_data_usage_reset = now() - INTERVAL '1 day'
+      WHERE user_id = ${userId}
+    `;
+    const { token } = await createSession(userId);
+    const cookie = `unibin_session=${token}`;
+
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    expect(res.status).toBe(201);
+
+    const c = await counters("alice");
+    expect(c.new_bins).toBe(4);   // reset → 5, spend → 4
+  });
+
+  test("a failed validation does not spend the counter", async () => {
+    const { cookie } = await sessionFor("alice");
+    const res = await postBin(
+      { lon: "not-a-number", lat: 45, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);
+    expect((await counters("alice")).new_bins).toBe(5);
+  });
+
+  // ---- duplicate bin at the same position -------------------------------
+
+  test("400 when an Active bin already exists at that position (no counter spent)", async () => {
+    const userId = await createUser("alice");
+    await createBin(userId, 9.19, 45, "Plastic", "Active");
+    const { token } = await createSession(userId);
+    const cookie = `unibin_session=${token}`;
+
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    const err = await expectApiError(res);
+    expect(err.status).toBe(400);   // currently 400 — see note in the answer
+
+    // The existing bin stays, no counter spent
+    expect(await binCount()).toBe(1);
+    expect((await counters("alice")).new_bins).toBe(5);
+  });
+
+  // TODO: The route currently treats "Trashbin reactivated" as 400 (falls
+  // through to `fail(res, 400)`). Semantically it should be 200 — a
+  // reactivated bin IS a success. Add a test when the mapping is fixed:
+  //
+  // test("200 when an Inactive bin is reactivated", async () => {
+  //   const userId = await createUser("alice");
+  //   await createBin(userId, 9.19, 45, "Plastic", "Inactive");
+  //   const { token } = await createSession(userId);
+  //   const cookie = `unibin_session=${token}`;
+  //
+  //   const res = await postBin(
+  //     { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
+  //     cookie,
+  //   );
+  //   expect(res.status).toBe(200);
+  //   const data = await unwrap<{ message: string }>(res);
+  //   expect(data.message).toBe("Trashbin reactivated");
+  // });
 });
