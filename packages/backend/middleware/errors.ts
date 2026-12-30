@@ -5,10 +5,11 @@
 import { fail } from "../lib/response";
 import { ValidationError } from "../lib/validate";
 
-type Handler = (req: Request) => Response | Promise<Response>;
+// Generic over the request type so BunRequest<path> survives the wrapper
+type Handler<R extends Request = Request> = (req: R) => Response | Promise<Response>;
 
-export function withErrors(handler: Handler): Handler {
-  return async (req) => {
+export function withErrors<R extends Request = Request>(handler: Handler<R>): Handler<R> {
+  return async (req: R) => {
     try {
       return await handler(req);
     } catch (e) {

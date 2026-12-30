@@ -4,14 +4,17 @@
 
 import { connection } from "../db";
 import { binsRoutes } from "./bins";
+import { withErrors } from "../middleware/errors";
+import { ok, fail, parseJson } from "../lib/response";
 //import { usersRoutes } from "./users";
 //import { authRoutes } from "./auth";
-import { fail } from "../lib/response";
 
 const healthRoute = {
-  "/api/health": async () => {
-    await connection`SELECT 1`;
-    return Response.json({ ok: true, db: "connected" });
+  "/api/health": {
+    GET: withErrors(async () => {
+      await connection`SELECT 1`;
+      return ok({ db: "connected" }); // response: { "ok": true, "data": { "db": "connected" } }
+    }),
   },
 };
 

@@ -1,3 +1,4 @@
+import type { BunRequest } from "bun";
 import {
   getNearBinsPosition,
   searchBinsByType,
@@ -44,18 +45,21 @@ export const binsRoutes = {
     })
   },
 
+  // Using BunRequest cause type Request does not support parameters
   // GET /api/bins/:id/state
-  /*"/api/bins/:id/state": withErrors(async (req) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id)) return fail("Invalid bin id", 400);
+  "/api/bins/:id/state": {
+    GET: withErrors(async (req: BunRequest<"/api/bins/:id/state">) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id)) return fail("Invalid bin id", 400, "VALIDATION");
 
-    const state = await getBinState(id);
-    if (state === null) return fail("Bin not found or has no reviews", 404);
-    return ok({ state });
-    }),
+      const state = await getBinState(id);
+      if (state === null) return fail("Bin not found or has no reviews", 404, "NOT_FOUND");
+      return ok({ state });
+    })
+  },
 
   // POST /api/bins
-  "/api/bins": {
+  /*"/api/bins": {
     POST: withErrors(async (req) => {
       const user = requireUser(req); // throws 401 if unauthenticated
       const body = await parseJson<{

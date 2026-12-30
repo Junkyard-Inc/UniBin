@@ -52,7 +52,7 @@ type NearBin = {
   type: string;
   longitude: number;
   latitude: number;
-  distance_m: number;
+  distance: number;
 };
 
 async function binStatusOf(binId: number) {
@@ -877,7 +877,7 @@ describe("getNearBinsPosition", () => {
 
     const bins = expectBins(await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 1000));
     expect(bins.length).toBe(2);
-    expect(bins[0]!.distance_m).toBeLessThan(bins[1]!.distance_m);
+    expect(bins[0]!.distance).toBeLessThan(bins[1]!.distance);
   });
 
   // UPDATED: empty result is now null, not []
@@ -901,8 +901,8 @@ describe("getNearBinsPosition", () => {
     const bins = expectBins(await getNearBinsPosition(DUOMO.lng, DUOMO.lat, 2000));
     const [bin] = bins;
     expect(bin!.type).toBe("Glass");
-    expect(bin!.distance_m).toBeCloseTo(0, 1);       // ≈ 0 m from itself
-    expect(typeof bin!.distance_m).toBe("number");    // ::float, not a string
+    expect(bin!.distance).toBeCloseTo(0, 1);       // ≈ 0 m from itself
+    expect(typeof bin!.distance).toBe("number");    // ::float, not a string
   });
 });
 
@@ -1298,7 +1298,7 @@ describe("searchBinsByType", () => {
     expect(bins.length).toBe(2);
     expect(bins[0]!.type).toBe("Glass");           // closer one first
     expect(bins[1]!.type).toBe("Plastic");
-    expect(bins[0]!.distance_m).toBeLessThan(bins[1]!.distance_m);
+    expect(bins[0]!.distance).toBeLessThan(bins[1]!.distance);
   });
 
   // -------------------------------------------------------------------------
@@ -1393,8 +1393,8 @@ describe("searchBinsByType", () => {
       await searchBinsByType(DUOMO.lng, DUOMO.lat, 1000, ["Plastic"]),
     );
     expect(bins.length).toBe(3);
-    expect(bins[0]!.distance_m).toBeLessThanOrEqual(bins[1]!.distance_m);
-    expect(bins[1]!.distance_m).toBeLessThanOrEqual(bins[2]!.distance_m);
+    expect(bins[0]!.distance).toBeLessThanOrEqual(bins[1]!.distance);
+    expect(bins[1]!.distance).toBeLessThanOrEqual(bins[2]!.distance);
     expect(bins.every((b) => b.type === "Plastic")).toBe(true);
   });
 
@@ -1409,8 +1409,8 @@ describe("searchBinsByType", () => {
     expect(bin!.type).toBe("Glass");
     expect(bin!.longitude).toBeCloseTo(DUOMO.lng, 4);
     expect(bin!.latitude).toBeCloseTo(DUOMO.lat, 4);
-    expect(typeof bin!.distance_m).toBe("number");   // ::float, not a string
-    expect(bin!.distance_m).toBeCloseTo(0, 1);       // ≈ 0 m from itself
+    expect(typeof bin!.distance).toBe("number");   // ::float, not a string
+    expect(bin!.distance).toBeCloseTo(0, 1);       // ≈ 0 m from itself
   });
 
   // -------------------------------------------------------------------------
@@ -1432,7 +1432,7 @@ describe("searchBinsByType", () => {
     expect(single.length).toBe(1);
     expect(single[0]!.longitude).toBeCloseTo(plasticInMulti.longitude, 6);
     expect(single[0]!.latitude).toBeCloseTo(plasticInMulti.latitude, 6);
-    expect(single[0]!.distance_m).toBeCloseTo(plasticInMulti.distance_m, 4);
+    expect(single[0]!.distance).toBeCloseTo(plasticInMulti.distance, 4);
   });
 
   test("when the requested types cover all active bins, agrees with getNearBinsPosition", async () => {
@@ -1454,7 +1454,7 @@ describe("searchBinsByType", () => {
       const m = twoTypes.find((b) => b.type === a.type)!;
       expect(m.longitude).toBeCloseTo(a.longitude, 6);
       expect(m.latitude).toBeCloseTo(a.latitude, 6);
-      expect(m.distance_m).toBeCloseTo(a.distance_m, 4);
+      expect(m.distance).toBeCloseTo(a.distance, 4);
     }
   });
 });

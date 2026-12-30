@@ -570,13 +570,13 @@ export async function getNearBinsPosition(usr_long: number, usr_lat: number, rad
     SELECT bt.type,
            ST_X(bn.location::geometry) AS longitude,
            ST_Y(bn.location::geometry) AS latitude,
-           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
+           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance
     FROM trashbin bn
     JOIN bin_type bt   ON bt.type_id = bn.type
     JOIN bin_status bs ON bs.status_id = bn.status
     WHERE bs.status = 'Active'
       AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
-    ORDER BY distance_m
+    ORDER BY distance
   `;
 
   return bins.length > 0 ? bins : null;
@@ -591,14 +591,14 @@ export async function searchBinsByType(usr_long: number, usr_lat: number, radius
     SELECT bt.type,
            ST_X(bn.location::geometry) AS longitude,
            ST_Y(bn.location::geometry) AS latitude,
-           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance_m
+           ST_Distance(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography)::float AS distance
     FROM trashbin bn
     JOIN bin_type bt   ON bt.type_id = bn.type
     JOIN bin_status bs ON bs.status_id = bn.status
     WHERE bs.status = 'Active'
       AND bt.type = ANY(${bin_types}::TEXT[])
       AND ST_DWithin(bn.location, ST_SetSRID(ST_MakePoint(${usr_long}, ${usr_lat}), 4326)::geography, ${radius})
-    ORDER BY distance_m
+    ORDER BY distance
   `;
 
   return bins.length > 0 ? bins : null;

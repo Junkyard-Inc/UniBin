@@ -6,6 +6,18 @@ export type Wrapped<T> =
 // Error codes `fail()` can emit — shared so the frontend can switch on them
 export type ErrorCode = "VALIDATION" | "NOT_FOUND" | "INTERNAL" | "INVALID_JSON";
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+
 // Frontend helper: reads a Wrapped<T> body and either returns `data` or
 // throws with the server's `error` message.
 // Consumers never see `{ ok, data }`
@@ -14,11 +26,10 @@ export async function unwrap<T>(res: Response): Promise<T> {
   try {
     body = await res.json() as Wrapped<T>;
   } catch {
-    // Non-JSON body (500 from a proxy, HTML error page, empty 204)
-    throw new Error(`HTTP ${res.status}: ${res.statusText}`, { cause: res.status });
+    throw new ApiError(`HTTP ${res.status}: ${res.statusText}`, res.status);
   }
   if (!body.ok) {
-    throw new Error(body.error, { cause: res.status });
+    throw new ApiError(body.error, res.status, body.code);
   }
   return body.data;
 }
