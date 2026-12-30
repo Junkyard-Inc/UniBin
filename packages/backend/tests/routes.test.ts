@@ -49,6 +49,16 @@ async function expectApiError(res: Response): Promise<ApiError> {
   return err;
 }
 
+function cookieFrom(res: Response): string {
+  const set = res.headers.get("set-cookie");
+  if (!set) throw new Error("expected a Set-Cookie header");
+  return set.split(";")[0]!;   // "unibin_session=..."
+}
+
+function authHeaders(cookie: string): Record<string, string> {
+  return { Cookie: cookie, "Content-Type": "application/json" };
+}
+
 // ---------------------------------------------------------------------------
 // health and fallback
 // ---------------------------------------------------------------------------
@@ -412,5 +422,229 @@ describe("GET /api/bins/:id/state", () => {
     const res = await fetch(`${BASE}/api/bins/1/state`, { method: "POST" });
     const err = await expectApiError(res);
     expect(err.status).toBe(404);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// auth and users routes
+// ---------------------------------------------------------------------------
+
+describe("POST /api/auth/register", () => {
+  test("201 + sets an HttpOnly session cookie", async () => {
+    const res = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "alice@test.com", username: "alice", password: "Passw0rd!",
+      }),
+    });
+    expect(res.status).toBe(201);
+
+    const cookie = cookieFrom(res);
+    expect(cookie.startsWith("unibin_session=")).toBe(true);
+
+    const set = res.headers.get("set-cookie")!;
+    expect(set).toMatch(/HttpOnly/i);
+    expect(set).toMatch(/SameSite=Lax/i);
+
+    const body = await res.json() as any;
+    expect(body.ok).toBe(true);
+    expect(body.data.user.username).toBe("alice");
+  });
+
+  test("409 when the email is already taken", async () => {
+    await createUser("alice");   // alice@test.com
+    const res = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "alice@test.com", username: "other", password: "Passw0rd!",
+      }),
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json() as any;
+    expect(body.code).toBe("EMAIL_TAKEN");
+  });
+
+  test("400 on a weak password", async () => {
+    const res = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "new@test.com", username: "bob", password: "abc",
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/auth/login", () => {
+  test("200 + cookie on correct credentials", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+
+    const res = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "Passw0rd!" }),
+    });
+    expect(res.status).toBe(200);
+    expect(cookieFrom(res).startsWith("unibin_session=")).toBe(true);
+  });
+
+  test("401 on wrong password", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+    const res = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "wrong" }),
+    });
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.code).toBe("INVALID_CREDENTIALS");
+  });
+
+  test("401 on unknown username (same message, no enumeration)", async () => {
+    const res = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "ghost", password: "whatever" }),
+    });
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.error).toBe("Invalid credentials");
+  });
+});
+
+describe("GET /api/auth/me", () => {
+  test("200 with a valid session cookie", async () => {
+    const reg = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "alice@test.com", username: "alice", password: "Passw0rd!",
+      }),
+    });
+    const cookie = cookieFrom(reg);
+
+    const res = await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: cookie } });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.username).toBe("alice");
+    expect(body.data.role).toBe("Registered User");
+  });
+
+  test("401 without a cookie", async () => {
+    const res = await fetch(`${BASE}/api/auth/me`);
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.code).toBe("UNAUTHENTICATED");
+  });
+});
+
+describe("POST /api/auth/logout", () => {
+  test("clears the cookie and invalidates the session server-side", async () => {
+    const reg = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "alice@test.com", username: "alice", password: "Passw0rd!",
+      }),
+    });
+    const cookie = cookieFrom(reg);
+
+    const out = await fetch(`${BASE}/api/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    expect(out.status).toBe(200);
+    expect(out.headers.get("set-cookie")).toMatch(/Max-Age=0/i);
+
+    // The old cookie no longer works — the server-side row was deleted.
+    const me = await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: cookie } });
+    expect(me.status).toBe(401);
+  });
+});
+
+describe("POST /api/users/:username/reviews", () => {
+  test("201 when authenticated", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+    await createUser("bob");
+
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "Passw0rd!" }),
+    });
+    const cookie = cookieFrom(login);
+
+    const res = await fetch(`${BASE}/api/users/bob/reviews`, {
+      method: "POST",
+      headers: authHeaders(cookie),
+      body: JSON.stringify({ title: "Great", body: "Helpful", vote: 80 }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  test("401 without a cookie", async () => {
+    const res = await fetch(`${BASE}/api/users/bob/reviews`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "x", body: "y", vote: 50 }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test("400 when reviewing yourself", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "Passw0rd!" }),
+    });
+    const cookie = cookieFrom(login);
+
+    const res = await fetch(`${BASE}/api/users/alice/reviews`, {
+      method: "POST",
+      headers: authHeaders(cookie),
+      body: JSON.stringify({ title: "x", body: "y", vote: 50 }),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("PATCH /api/users/me/timezone", () => {
+  test("200 with a valid timezone", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "Passw0rd!" }),
+    });
+    const cookie = cookieFrom(login);
+
+    const res = await fetch(`${BASE}/api/users/me/timezone`, {
+      method: "PATCH",
+      headers: authHeaders(cookie),
+      body: JSON.stringify({ timezone: "Asia/Tokyo" }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  test("400 with an invalid timezone", async () => {
+    await createUser("alice", { password: "Passw0rd!" });
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "alice", password: "Passw0rd!" }),
+    });
+    const cookie = cookieFrom(login);
+
+    const res = await fetch(`${BASE}/api/users/me/timezone`, {
+      method: "PATCH",
+      headers: authHeaders(cookie),
+      body: JSON.stringify({ timezone: "Not/AZone" }),
+    });
+    expect(res.status).toBe(400);
   });
 });

@@ -450,3 +450,24 @@ export async function getUserRevData(revID: number): Promise<{
 
   return usr_rev ?? null;
 }
+
+export async function getUserAuthByUsername(username: string): Promise<{
+  id: number;
+  username: string;
+  email: string;
+  role: string;
+  rank_name: string;
+} | null> {
+  const [row] = await connection`
+    SELECT u.user_id AS id,
+           u.username,
+           u.email,
+           r.role,
+           ur.rank_name
+    FROM trash_user u
+    JOIN user_role r  ON r.role_id = u.role
+    JOIN user_rank ur ON ur.rank_id = u.rank
+    WHERE u.username = ${username}
+  `;
+  return row ?? null;
+}

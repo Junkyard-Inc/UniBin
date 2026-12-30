@@ -6,8 +6,8 @@ import { connection } from "../db";
 import { binsRoutes } from "./bins";
 import { withErrors } from "../middleware/errors";
 import { ok, fail, parseJson } from "../lib/response";
-//import { usersRoutes } from "./users";
-//import { authRoutes } from "./auth";
+import { usersRoutes } from "./users";
+import { authRoutes } from "./auth";
 
 const healthRoute = {
   "/api/health": {
@@ -22,8 +22,8 @@ const healthRoute = {
 export const routes = {
   ...healthRoute,
   ...binsRoutes,
-  //...usersRoutes,
-  //...authRoutes,
+  ...usersRoutes,
+  ...authRoutes,
 };
 
 // The catch-all for unmatched paths.

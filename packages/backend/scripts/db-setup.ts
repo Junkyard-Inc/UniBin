@@ -166,6 +166,40 @@ const schema = `
 
     PRIMARY KEY(bin_review_id, voter) -- One vote per user per bin review
   );
+
+  CREATE TABLE IF NOT EXISTS user_session(
+    token_hash  TEXT PRIMARY KEY, -- SHA-256 of the raw cookie token
+    user_id     INT NOT NULL REFERENCES trash_user(user_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ
+  );
+
+  /*
+   This query builds a B-tree index on the user_id column of user_session.
+   Without it, WHERE user_id = 123 (or a JOIN on user_id) is a sequential scan
+   Postgres reads every row of the table and checks.
+   With it, the lookup is O(log n).
+   Postgres walks the B-tree and jumps straight to the matching rows.
+
+   This was not done for the pther tables for 2 major reasons:
+   1. Postgres creates indexes automatically for PK and UNIQUE
+   2. Foreign keys are NOT auto-indexed in Postgres
+   */
+  CREATE INDEX IF NOT EXISTS idx_user_session_user_id ON user_session(user_id);
+
+  CREATE INDEX IF NOT EXISTS idx_user_session_expires_at ON user_session(expires_at);
+
+  -- FK columns that take part in hot WHERE / JOINs
+  CREATE INDEX IF NOT EXISTS idx_bin_review_reviewed_bin ON bin_review(reviewed_bin);
+  CREATE INDEX IF NOT EXISTS idx_bin_review_reviewing_user ON bin_review(reviewing_user);
+  CREATE INDEX IF NOT EXISTS idx_user_review_reviewed_user ON user_review(reviewed_user);
+  CREATE INDEX IF NOT EXISTS idx_user_review_reviewing_user ON user_review(reviewing_user);
+  CREATE INDEX IF NOT EXISTS idx_trashbin_reporting_user ON trashbin(reporting_user);
+  CREATE INDEX IF NOT EXISTS idx_bin_review_feedback_voter ON bin_review_feedback(voter);
+
+  -- Spatial index for ST_DWithin queries (getNearBinsPosition, searchBinsByType, getBinID)
+  CREATE INDEX IF NOT EXISTS idx_trashbin_location ON trashbin USING GIST (location);
   `;
 console.log("Applying schema and filling with needed data...");
 await $`${compose} exec -T db psql -U ${DB_USER} -d ${DB_NAME} -v ON_ERROR_STOP=1 -c ${schema}`;

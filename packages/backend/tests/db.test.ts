@@ -38,6 +38,11 @@ import {
   getUserPublicData,
   getUserDataSelf,
   getUserRevData,
+  createSession,
+  getSessionUser,
+  deleteSession,
+  deleteExpiredSessions,
+  getUserAuthByUsername,
 } from '../db';
 
 useCleanDb();
@@ -73,6 +78,26 @@ async function latestBinReview(binId: number) {
     LIMIT 1
   `;
   return rev;
+}
+
+// Sets expires_at = now() - N hours for every session belonging to `username`.
+async function backdateUserSessions(username: string, hours: number) {
+  await connection`
+    UPDATE user_session s
+    SET expires_at = now() - make_interval(hours => ${hours}::int)
+    FROM trash_user u
+    WHERE u.user_id = s.user_id AND u.username = ${username}
+  `;
+}
+
+// Sets revoked_at = now() for every session belonging to `username`.
+async function revokeUserSessions(username: string) {
+  await connection`
+    UPDATE user_session s
+    SET revoked_at = now()
+    FROM trash_user u
+    WHERE u.user_id = s.user_id AND u.username = ${username}
+  `;
 }
 
 // Moves the voter's most recent feedback row `minutesAgo` into the past.
@@ -2382,4 +2407,286 @@ describe("not implemented yet", () => {
   (test.todo as any)("getBinData returns the public data of a requested bin");
   (test.todo as any)("getBinRevData returns the public data of a requested bin review");
   (test.todo as any)("bins search with filters");
+});
+
+// ###########################################################################
+// ## Session Related Functions
+// ###########################################################################
+
+// ===========================================================================
+// createSession(userId)
+// ===========================================================================
+describe("createSession", () => {
+  test("returns a UUID token and an expiry ~7 days in the future", async () => {
+    const userId = await createUser("alice");
+    const before = Date.now();
+    const session = await createSession(userId);
+    const after = Date.now();
+
+    expect(typeof session.token).toBe("string");
+    expect(session.token).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+
+    expect(session.expiresAt).toBeInstanceOf(Date);
+    const sevenDays = 7 * 24 * 60 * 60 * 1000;
+    expect(session.expiresAt.getTime() - before).toBeGreaterThanOrEqual(sevenDays - 5000);
+    expect(session.expiresAt.getTime() - after).toBeLessThanOrEqual(sevenDays + 5000);
+  });
+
+  test("stores the SHA-256 hash, not the raw token", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    // The raw token must NOT be present in the table
+    const rows = await connection`
+      SELECT 1 FROM user_session WHERE token_hash = ${session.token}
+    `;
+    expect(rows.length).toBe(0);
+
+    // The stored hash is 64 hex chars (SHA-256), not a 36-char UUID
+    const [row] = await connection`
+      SELECT LENGTH(token_hash) AS len FROM user_session LIMIT 1
+    `;
+    expect(row!.len).toBe(64);
+  });
+
+  test("two sessions for the same user get different tokens", async () => {
+    const userId = await createUser("alice");
+    const a = await createSession(userId);
+    const b = await createSession(userId);
+    expect(a.token).not.toBe(b.token);
+  });
+
+  test("fails with a foreign-key error for a nonexistent user", async () => {
+    await expect(createSession(9999)).rejects.toThrow();
+  });
+});
+
+// ===========================================================================
+// getSessionUser(token)
+// ===========================================================================
+describe("getSessionUser", () => {
+  test("returns the full AuthUser for a valid token", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    const user = await getSessionUser(session.token);
+    expect(user).not.toBeNull();
+    expect(user!.id).toBe(userId);
+    expect(user!.username).toBe("alice");
+    expect(user!.email).toBe("alice@test.com");
+    expect(user!.role).toBe("Registered User");
+    expect(user!.rank_name).toBe("Rifiuto Della Società");
+  });
+
+  test("returns the correct user for each token (no cross-user mix-up)", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const aliceSession = await createSession(alice);
+    const bobSession   = await createSession(bob);
+
+    expect((await getSessionUser(aliceSession.token))!.id).toBe(alice);
+    expect((await getSessionUser(bobSession.token))!.id).toBe(bob);
+  });
+
+  test("returns all fields with the right runtime types", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+    const user = await getSessionUser(session.token);
+
+    expect(typeof user!.id).toBe("number");
+    expect(typeof user!.username).toBe("string");
+    expect(typeof user!.email).toBe("string");
+    expect(typeof user!.role).toBe("string");
+    expect(typeof user!.rank_name).toBe("string");
+  });
+
+  test("returns null for an unknown token", async () => {
+    expect(await getSessionUser("00000000-0000-0000-0000-000000000000")).toBeNull();
+  });
+
+  test("returns null for an empty token", async () => {
+    expect(await getSessionUser("")).toBeNull();
+  });
+
+  test("does not accept the stored hash as a token (double-hash mismatch)", async () => {
+    // Using the DB's stored hash as if it were the raw token should NOT work —
+    // getSessionUser hashes it again and the lookup misses.
+    const userId = await createUser("alice");
+    await createSession(userId);
+
+    const [row] = await connection`SELECT token_hash FROM user_session LIMIT 1`;
+    expect(await getSessionUser(row!.token_hash)).toBeNull();
+  });
+
+  test("returns null after the session expires", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+    await backdateUserSessions("alice", 1);
+
+    expect(await getSessionUser(session.token)).toBeNull();
+  });
+
+  test("returns null after the session is revoked", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+    await revokeUserSessions("alice");
+
+    expect(await getSessionUser(session.token)).toBeNull();
+  });
+
+  test("reflects the current role, not the one at session creation", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    await connection`
+      UPDATE trash_user
+      SET role = (SELECT role_id FROM user_role WHERE role = 'Admin')
+      WHERE user_id = ${userId}
+    `;
+
+    const user = await getSessionUser(session.token);
+    expect(user!.role).toBe("Admin");
+  });
+
+  test("reflects the current rank, not the one at session creation", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    await connection`
+      UPDATE trash_user
+      SET rank = (SELECT rank_id FROM user_rank WHERE rank_name = 'Re Dei Monnezzari')
+      WHERE user_id = ${userId}
+    `;
+
+    const user = await getSessionUser(session.token);
+    expect(user!.rank_name).toBe("Re Dei Monnezzari");
+  });
+
+  test("deleting the user cascades to their sessions", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    await connection`DELETE FROM trash_user WHERE user_id = ${userId}`;
+
+    const [row] = await connection`SELECT COUNT(*)::int AS total FROM user_session`;
+    expect(row!.total).toBe(0);
+    expect(await getSessionUser(session.token)).toBeNull();
+  });
+});
+
+// ===========================================================================
+// deleteSession(token)
+// ===========================================================================
+describe("deleteSession", () => {
+  test("removes the session — the token no longer works", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    expect(await getSessionUser(session.token)).not.toBeNull();
+
+    await deleteSession(session.token);
+
+    expect(await getSessionUser(session.token)).toBeNull();
+  });
+
+  test("does not remove other sessions", async () => {
+    const userId = await createUser("alice");
+    const a = await createSession(userId);
+    const b = await createSession(userId);
+
+    await deleteSession(a.token);
+
+    expect(await getSessionUser(a.token)).toBeNull();
+    expect(await getSessionUser(b.token)).not.toBeNull();
+  });
+
+  test("is idempotent — deleting a nonexistent token does not throw", async () => {
+    await expect(
+      deleteSession("00000000-0000-0000-0000-000000000000"),
+    ).resolves.toBeUndefined();
+  });
+});
+
+// ===========================================================================
+// deleteExpiredSessions()
+// ===========================================================================
+describe("deleteExpiredSessions", () => {
+  test("removes only expired sessions, keeps valid ones", async () => {
+    const alice = await createUser("alice");
+    const bob   = await createUser("bob");
+    const aliceSession = await createSession(alice);
+    const bobSession   = await createSession(bob);
+
+    await backdateUserSessions("alice", 1);   // alice's session expires_at is now in the past
+
+    await deleteExpiredSessions();
+
+    expect(await getSessionUser(aliceSession.token)).toBeNull();   // gone
+    expect(await getSessionUser(bobSession.token)).not.toBeNull(); // kept
+  });
+
+  test("is a no-op when nothing is expired", async () => {
+    const userId = await createUser("alice");
+    const session = await createSession(userId);
+
+    await deleteExpiredSessions();
+
+    expect(await getSessionUser(session.token)).not.toBeNull();
+  });
+
+  test("actually deletes the rows from the table, not just filters them", async () => {
+    const userId = await createUser("alice");
+    await createSession(userId);
+    await backdateUserSessions("alice", 1);
+
+    await deleteExpiredSessions();
+
+    const [row] = await connection`SELECT COUNT(*)::int AS total FROM user_session`;
+    expect(row!.total).toBe(0);
+  });
+});
+
+// ===========================================================================
+// getUserAuthByUsername(username)
+// ===========================================================================
+describe("getUserAuthByUsername", () => {
+  test("returns the full AuthUser for an existing user", async () => {
+    const userId = await createUser("alice");
+
+    const user = await getUserAuthByUsername("alice");
+    expect(user).not.toBeNull();
+    expect(user!.id).toBe(userId);
+    expect(user!.username).toBe("alice");
+    expect(user!.email).toBe("alice@test.com");
+    expect(user!.role).toBe("Registered User");
+    expect(user!.rank_name).toBe("Rifiuto Della Società");
+  });
+
+  test("returns null for an unknown username", async () => {
+    expect(await getUserAuthByUsername("ghost")).toBeNull();
+  });
+
+  test("reflects the current role after promotion to Admin", async () => {
+    const userId = await createUser("alice");
+    await connection`
+      UPDATE trash_user
+      SET role = (SELECT role_id FROM user_role WHERE role = 'Admin')
+      WHERE user_id = ${userId}
+    `;
+
+    expect((await getUserAuthByUsername("alice"))!.role).toBe("Admin");
+  });
+
+  test("reflects the current rank after promotion", async () => {
+    const userId = await createUser("alice");
+    await connection`
+      UPDATE trash_user
+      SET rank = (SELECT rank_id FROM user_rank WHERE rank_name = 'Monnezzaro')
+      WHERE user_id = ${userId}
+    `;
+
+    expect((await getUserAuthByUsername("alice"))!.rank_name).toBe("Monnezzaro");
+  });
 });
