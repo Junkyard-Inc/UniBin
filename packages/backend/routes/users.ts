@@ -5,6 +5,7 @@ import { withErrors } from "../middleware/errors";
 import { requireUser } from "../middleware/auth";
 import { ok, fail, parseJson } from "../lib/response";
 import { str } from "../lib/validate";
+import { ErrorCodes } from "@unibin/shared";
 
 export const usersRoutes = {
   // GET /api/users/:username — public profile
@@ -12,10 +13,10 @@ export const usersRoutes = {
     GET: withErrors(async (req: BunRequest<"/api/users/:username">) => {
       const username = str(req.params.username, "username");
       const user = await getUserID(username);
-      if (!user) return fail("User not found", 404, "NOT_FOUND");
+      if (!user) return fail("User not found", 404, ErrorCodes.NOT_FOUND);
 
       const data = await getUserPublicData(user.user_id);
-      if (!data) return fail("User not found", 404, "NOT_FOUND");
+      if (!data) return fail("User not found", 404, ErrorCodes.NOT_FOUND);
       return ok(data);
     }),
   },
@@ -27,12 +28,12 @@ export const usersRoutes = {
       const reviewed = str(req.params.username, "username");
 
       const body = await parseJson<{ title: string; body: string; vote: number }>(req);
-      if (!body) return fail("Invalid JSON body", 400, "INVALID_JSON");
+      if (!body) return fail("Invalid JSON body", 400, ErrorCodes.INVALID_JSON);
 
       const title = str(body.title ?? null, "title");
       const text  = str(body.body ?? null, "body");
       if (typeof body.vote !== "number") {
-        return fail("vote must be a number", 400, "VALIDATION");
+        return fail("vote must be a number", 400, ErrorCodes.VALIDATION);
       }
 
       const res = await reviewUser(title, text, body.vote, reviewed, reviewer.username);
@@ -41,10 +42,10 @@ export const usersRoutes = {
       if (res === "You reached your daily limit for users reviews") {
         return fail(res, 429, "RATE_LIMIT");
       }
-      if (res === "Users can't review themselves") return fail(res, 400, "VALIDATION");
-      if (res === "Invalid vote value") return fail(res, 400, "VALIDATION");
-      if (res === "No user found") return fail(res, 404, "NOT_FOUND");
-      return fail("Review failed", 500, "INTERNAL");
+      if (res === "Users can't review themselves") return fail(res, 400, ErrorCodes.VALIDATION);
+      if (res === "Invalid vote value") return fail(res, 400, ErrorCodes.VALIDATION);
+      if (res === "No user found") return fail(res, 404, ErrorCodes.NOT_FOUND);
+      return fail("Review failed", 500, ErrorCodes.INTERNAL);
     }),
   },
 
@@ -55,7 +56,7 @@ export const usersRoutes = {
     PATCH: withErrors(async (req) => {
       const user = await requireUser(req);
       const body = await parseJson<{ timezone: string }>(req);
-      if (!body) return fail("Invalid JSON body", 400, "INVALID_JSON");
+      if (!body) return fail("Invalid JSON body", 400, ErrorCodes.INVALID_JSON);
 
       const timezone = str(body.timezone ?? null, "timezone");
       const res = await updateUserTimezone(user.username, timezone);
@@ -63,9 +64,9 @@ export const usersRoutes = {
       if (res === "Timezone updated" || res === "Timezone unchanged") {
         return ok({ message: res });
       }
-      if (res === "Invalid timezone") return fail(res, 400, "VALIDATION");
-      if (res === "No user found") return fail(res, 404, "NOT_FOUND");
-      return fail("Timezone update failed", 500, "INTERNAL");
+      if (res === "Invalid timezone") return fail(res, 400, ErrorCodes.VALIDATION);
+      if (res === "No user found") return fail(res, 404, ErrorCodes.NOT_FOUND);
+      return fail("Timezone update failed", 500, ErrorCodes.INTERNAL);
     }),
   },
 };

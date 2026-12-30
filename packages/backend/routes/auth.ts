@@ -11,6 +11,7 @@ import {
   setSessionCookie,
   SESSION_COOKIE,
 } from "../lib/cookies";
+import { ErrorCodes } from "@unibin/shared";
 
 // The cookie itself is not inside the request, but the browser puts it inside the header automatically, that's what getCookie does
 export const authRoutes = {
@@ -23,7 +24,7 @@ export const authRoutes = {
         password: string;
         timezone?: string;
       }>(req);
-      if (!body) return fail("Invalid JSON body", 400, "INVALID_JSON");
+      if (!body) return fail("Invalid JSON body", 400, ErrorCodes.INVALID_JSON);
 
       const email = str(body.email ?? null, "email");
       const username = str(body.username ?? null, "username");
@@ -33,7 +34,7 @@ export const authRoutes = {
 
       if (res === "User added successfully!") {
         const authUser = await getUserAuthByUsername(username);
-        if (!authUser) return fail("User lookup failed", 500, "INTERNAL");
+        if (!authUser) return fail("User lookup failed", 500, ErrorCodes.INTERNAL);
 
         const { token } = await createSession(authUser.id);
         const response = ok({ user: authUser }, 201);
@@ -41,15 +42,15 @@ export const authRoutes = {
       }
 
       if (res.includes("email already in use")) {
-        return fail("Email already in use", 409, "EMAIL_TAKEN");
+        return fail("Email already in use", 409, ErrorCodes.EMAIL_TAKEN);
       }
       if (res.includes("username already in use")) {
-        return fail("Username already in use", 409, "USERNAME_TAKEN");
+        return fail("Username already in use", 409, ErrorCodes.USERNAME_TAKEN);
       }
       if (res.includes("password")) {
         return fail(res, 400, "VALIDATION");
       }
-      return fail("Registration failed", 500, "INTERNAL");
+      return fail("Registration failed", 500, ErrorCodes.INTERNAL);
     }),
   },
 
@@ -67,18 +68,18 @@ export const authRoutes = {
         password: string;
         timezone?: string;
       }>(req);
-      if (!body) return fail("Invalid JSON body", 400, "INVALID_JSON");
+      if (!body) return fail("Invalid JSON body", 400, ErrorCodes.INVALID_JSON);
 
       const username = str(body.username ?? null, "username");
       const password = str(body.password ?? null, "password");
 
       const res = await userLogin(username, password, body.timezone);
       if (res !== "Auth successfull") {
-        return fail("Invalid credentials", 401, "INVALID_CREDENTIALS");
+        return fail("Invalid credentials", 401, ErrorCodes.INVALID_CREDENTIALS);
       }
 
       const authUser = await getUserAuthByUsername(username);
-      if (!authUser) return fail("User lookup failed", 500, "INTERNAL");
+      if (!authUser) return fail("User lookup failed", 500, ErrorCodes.INTERNAL);
 
       // Rotate: kill the old session if this browser already has one.
       const oldToken = getCookie(req, SESSION_COOKIE);
@@ -104,7 +105,7 @@ export const authRoutes = {
     GET: withErrors(async (req) => {
       const user = await requireUser(req);
       const self = await getUserDataSelf(user.id);
-      if (!self) return fail("User not found", 404, "NOT_FOUND");
+      if (!self) return fail("User not found", 404, ErrorCodes.NOT_FOUND);
       return ok({ ...self, id: user.id, role: user.role });
     }),
   },

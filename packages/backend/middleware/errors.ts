@@ -5,6 +5,7 @@
 import { fail } from "../lib/response";
 import { ValidationError } from "../lib/validate";
 import { AuthError } from "./auth";
+import { ErrorCodes, type ErrorCode } from "@unibin/shared";
 
 // Generic over the request type so BunRequest<path> survives the wrapper
 type Handler<R extends Request = Request> = (req: R) => Response | Promise<Response>;
@@ -18,7 +19,7 @@ export function withErrors<R extends Request = Request>(handler: Handler<R>): Ha
       // (ValidationError extends Error, so it must be checked FIRST
       // otherwise it falls into the generic 500 branch below.)
       if (e instanceof ValidationError) {
-        return fail(e.message, 400, "VALIDATION");
+        return fail(e.message, 400, e.code);
       }
       // That makes requireUser(req) inside a route handler automatically produce a
       // 401 { ok: false, error: "Authentication required", code: "UNAUTHENTICATED" }.
@@ -29,7 +30,7 @@ export function withErrors<R extends Request = Request>(handler: Handler<R>): Ha
 
       // Anything else is a bug or a DB failure → log + 500.
       console.error(`[${req.method}] ${new URL(req.url).pathname}`, e);
-      return fail("Internal server error", 500, "INTERNAL");
+      return fail("Internal server error", 500, ErrorCodes.INTERNAL);
     }
   };
 }

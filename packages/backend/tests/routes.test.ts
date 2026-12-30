@@ -810,22 +810,23 @@ describe("POST /api/bins", () => {
       cookie,
     );
     const err = await expectApiError(res);
-    expect(err.status).toBe(400);
+    expect(err.status).toBe(400);                 // ← back to 400
+    expect(err.code).toBe("VALIDATION");
 
-    // Whole transaction rolled back — no bin, no review, no counter spent
     expect(await binCount()).toBe(0);
     expect(await reviewCount()).toBe(0);
     expect((await counters("alice")).new_bins).toBe(5);
   });
 
-  test("400 on unknown state (transaction rolls back, counter not spent)", async () => {
+  test("500 on unknown state (transaction rolls back, counter not spent)", async () => {
     const { cookie } = await sessionFor("alice");
     const res = await postBin(
       { lon: 9.19, lat: 45, state: "NotAState", type: "Plastic" },
       cookie,
     );
     const err = await expectApiError(res);
-    expect(err.status).toBe(400);
+    expect(err.status).toBe(500);
+    expect(err.code).toBe("INTERNAL");
 
     expect(await binCount()).toBe(0);
     expect(await reviewCount()).toBe(0);
@@ -885,10 +886,10 @@ describe("POST /api/bins", () => {
 
   // ---- duplicate bin at the same position -------------------------------
 
-  test("400 when an Active bin already exists at that position (no counter spent)", async () => {
-    const userId = await createUser("alice");
-    await createBin(userId, 9.19, 45, "Plastic", "Active");
-    const { token } = await createSession(userId);
+  test("409 when an Active bin already exists at that position (no counter spent)", async () => {
+    const user = await createUser("alice");
+    await createBin(user, 9.19, 45, "Plastic", "Active");
+    const { token } = await createSession(user);
     const cookie = `unibin_session=${token}`;
 
     const res = await postBin(
@@ -896,29 +897,26 @@ describe("POST /api/bins", () => {
       cookie,
     );
     const err = await expectApiError(res);
-    expect(err.status).toBe(400);   // currently 400 — see note in the answer
+    expect(err.status).toBe(409);            // ← was 400
+    expect(err.code).toBe("ALREADY_EXISTS"); // ← new — now that the route sets it
 
     // The existing bin stays, no counter spent
     expect(await binCount()).toBe(1);
     expect((await counters("alice")).new_bins).toBe(5);
   });
 
-  // TODO: The route currently treats "Trashbin reactivated" as 400 (falls
-  // through to `fail(res, 400)`). Semantically it should be 200 — a
-  // reactivated bin IS a success. Add a test when the mapping is fixed:
-  //
-  // test("200 when an Inactive bin is reactivated", async () => {
-  //   const userId = await createUser("alice");
-  //   await createBin(userId, 9.19, 45, "Plastic", "Inactive");
-  //   const { token } = await createSession(userId);
-  //   const cookie = `unibin_session=${token}`;
-  //
-  //   const res = await postBin(
-  //     { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
-  //     cookie,
-  //   );
-  //   expect(res.status).toBe(200);
-  //   const data = await unwrap<{ message: string }>(res);
-  //   expect(data.message).toBe("Trashbin reactivated");
-  // });
+  test("200 when an Inactive bin is reactivated", async () => {
+    const userId = await createUser("alice");
+    await createBin(userId, 9.19, 45, "Plastic", "Inactive");
+    const { token } = await createSession(userId);
+    const cookie = `unibin_session=${token}`;
+
+    const res = await postBin(
+      { lon: 9.19, lat: 45, state: "Full", type: "Plastic" },
+      cookie,
+    );
+    expect(res.status).toBe(200);
+    const data = await unwrap<{ message: string }>(res);
+    expect(data.message).toBe("Trashbin reactivated");
+  });
 });

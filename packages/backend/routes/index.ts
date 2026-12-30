@@ -8,6 +8,7 @@ import { withErrors } from "../middleware/errors";
 import { ok, fail, parseJson } from "../lib/response";
 import { usersRoutes } from "./users";
 import { authRoutes } from "./auth";
+import { ErrorCodes } from "@unibin/shared";
 
 const healthRoute = {
   "/api/health": {
@@ -28,7 +29,7 @@ export const routes = {
 
 // The catch-all for unmatched paths.
 // Kept next to `routes` so tests can pass it to their own Bun.serve and get identical 404 behaviour.
-export const fallback = () => fail("Not found", 404, "NOT_FOUND");
+export const fallback = () => fail("Not found", 404, ErrorCodes.NOT_FOUND);
 
 // What Bun.serve actually needs.
 // Both index.ts and the route tests use this.

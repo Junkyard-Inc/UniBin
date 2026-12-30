@@ -3,6 +3,8 @@
 //
 // Can be useful for e.g. getNearBinsPosition
 
+import { ErrorCodes, type ErrorCode } from "@unibin/shared";
+
 /**
  * Thrown by the helpers below on bad input.
  * `withErrors` maps it to a 400 with the message as `{ error }`.
@@ -10,7 +12,10 @@
  * (`try { … } catch (e) {}`, `expect(...).rejects.toThrow("…")`) still work.
  */
 export class ValidationError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public code: ErrorCode = ErrorCodes.VALIDATION,
+  ) {
     super(message);
     this.name = "ValidationError";
   }
