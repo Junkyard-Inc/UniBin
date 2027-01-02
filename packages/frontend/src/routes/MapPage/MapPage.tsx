@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBackground } from "../../features/map/MapBackground/MapBackground";
 import { MapControls } from "../../features/map/MapControls/MapControls";
@@ -20,7 +20,14 @@ import {
 
 //style & constants
 import "./MapPage.css";
-import { UI_TEXT, type NewBinItem, type Coordinates } from "../../utils";
+import {
+  UI_TEXT,
+  type NewBinItem,
+  type Coordinates,
+  type Bin,
+} from "../../utils";
+import { useBinDetails } from "../../services/Bins/useBinDetails";
+import { BinDetailsDrawer } from "../../features/bins/BinDetails/BinDetailsDrawer";
 
 function handleNewBinsErrors(err: BinsError) {
   //console.error(err.message);
@@ -48,6 +55,10 @@ export function MapPage() {
   // bins states
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const bins = useBinsList(userPosition);
+
+  // bin details
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const binDetails = useBinDetails(bins.selectedBinId, userPosition);
 
   const handleSearchHere = () => {
     if (!map) return;
@@ -89,6 +100,11 @@ export function MapPage() {
     else setIsAddBinOpen(true);
   }
 
+  function handleBinSelect(bin: Bin) {
+    setIsDetailsOpen(true);
+    bins.toggleBin(bin);
+  }
+
   return (
     <div className="app-container">
       <MapBackground
@@ -104,7 +120,7 @@ export function MapPage() {
           map={map}
           bins={bins.filteredBins}
           selectedBinId={bins.selectedBinId}
-          onSelectBin={bins.toggleBin}
+          onSelectBin={(bin) => handleBinSelect(bin)}
         />
       )}
 
@@ -116,8 +132,8 @@ export function MapPage() {
         onRecenter={() => setIsFollowing(true)}
         onOpenFilters={() => setIsFiltersOpen(true)}
         onAddBin={handleNewBinClick}
-        /* onSearchHere={handleSearchHere}
-        isSearching={bins.isSearching} */
+        onSearchHere={handleSearchHere}
+        isSearching={bins.isSearching}
       />
 
       {/* Filters Drawer opening from the top */}
@@ -150,6 +166,19 @@ export function MapPage() {
         onOpenChange={setIsAddBinOpen}
         onSubmit={handleNewBinSubmit}
         isSubmitting={bins.isSubmitting}
+      />
+
+      <BinDetailsDrawer
+        isOpen={isDetailsOpen}
+        onOpenChange={(open) => {
+          setIsDetailsOpen(open);
+          if (!open) bins.setSelectedBinId(null);
+        }}
+        state={binDetails.state}
+        distance={binDetails.distanceFromUser}
+        onRetry={() => console.log("TODO: retry management")}
+        upvote={() => console.log(`TODO: upvote handler`)}
+        downvote={() => console.log(`TODO: downvote handler`)}
       />
     </div>
   );

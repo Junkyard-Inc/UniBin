@@ -9,6 +9,7 @@ export const UI_TEXT = {
     reset: 'Azzera',
     confirm: 'Conferma',
     loading: 'Caricamento in corso...',
+    retry: 'Riprova',
   },
 
   // Bottom navbar
@@ -122,6 +123,19 @@ export const UI_TEXT = {
     locationTimeout: 'Il tempo di localizzazione è terminato prima di ricevere la posizione.',
     serverInsert: "Non è stato possibile l'inserimento del bidone",
     generic: 'Qualcosa è andato storto.',
+  },
+  
+  details: {
+    typeLabel: 'Tipo rifiuti',
+    distance: 'Distanza',
+    position: 'Coordinate',
+    reportingUser: 'Segnalato da',
+    reviewingUser: 'Ultimo aggiornamento di',
+    lastUpdatedAt: 'Aggiornato il ',
+    reliable: 'Affidabile',
+    unreliable: 'Inaffidabile',
+    partialAlert: 'I dati forniti non sono completi',
+    reviewButton: 'Aggiorna lo stato',
   },
 } as const;
 
