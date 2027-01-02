@@ -90,7 +90,7 @@ export function useBinsList(userPosition: Coordinates | null) {
   };
 
 	const selectedBin = useMemo(() => {
-		allBins.find((b) => getBinId(b) === selectedBinId) ?? null
+		return allBins.find((b) => getBinId(b) === selectedBinId) ?? null
 	}, [allBins, selectedBinId]);
 
 	const toggleBin = useCallback((bin: Bin) =>
