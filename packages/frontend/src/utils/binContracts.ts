@@ -18,21 +18,42 @@ export interface NewBinItem {
 export type BinState = "Empty" | "Full" | "Broken" | "Removed" | "Aflame";
 
 export interface BinDetails {
+  // reporting section
   reportingUser: string;
-  reviewingUser: string;
-  state: BinState;
-  lastReviewedAt: Date;
-  reliable: boolean;
   type: string;
   position: Coordinates;
+
+  // reviewing section
+  reviewingUser?: string;
+  state?: BinState;
+  lastReviewedAt?: Date;
+  reliable?: boolean;
 }
 
-export interface BinDetailsState {
-  status: "idle" | "loading" | "ok" | "error";
-  binId: string | null;
-  data: Partial<BinDetails> | null;
-  missingSections: Array<"reporting" | "review">;
-  errorMessage: string | null;
+export type BinDetailsState = IdleState | LoadingState | OkState | ErrorState; 
+
+type IdleState = {
+  status: "idle";
+  binId: null;
+}
+
+type LoadingState = {
+  status: "loading";
+  binId: string;
+}
+
+type SectionStatus = "ok" | "partial" | "missing";
+export type OkState = {
+  status: "ok";
+  binId: string;
+  data: BinDetails;
+  sectionStatus: Record<"reporting" | "review", SectionStatus>
+}
+
+type ErrorState = {
+  status: "error";
+  binId: string;
+  errorMessage: string;
 }
 
 // Identifies a bin with the same infos used by the backend (getBinID)

@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { type Coordinates, type BinDetailsState, type BinDetails, distanceMeters, type Bin, parseBinId, getBinId} from "../../utils";
+import { type Coordinates, type BinDetailsState, type BinDetails, distanceMeters, parseBinId, type OkState} from "../../utils";
 import { binsService } from "./bins";
-
-const IDLE_STATE = {
-  status: "idle",
-  binId: null,
-  data: null,
-  missingSections: [],
-  errorMessage: null,
-} as BinDetailsState;
 
 export interface UseBinDetailsResult {
   state: BinDetailsState;
@@ -16,19 +8,39 @@ export interface UseBinDetailsResult {
   retry: () => void;
 }
 
-function normalizeBinDetails(raw: unknown): {
-  data: BinDetails | null;
-  missingSections: BinDetailsState["missingSections"];
+const IDLE_STATE: BinDetailsState = {
+  status: "idle",
+  binId: null
+};
+
+function normalizeBinDetails(raw: BinDetails): {
+  data: BinDetails;
+  sectionStatus: OkState["sectionStatus"];
 } {
-  //TODO
+  //Check all the bin details, if something missing set sectionStatus of corresponding section
+  let reportCnt = 0;
+  let reviewCnt = 0;
+  
+  if(raw.reportingUser.length === 0) reportCnt++;
+  if(raw.position === undefined) reportCnt++;
+  if(raw.type.length === 0) reportCnt++;
+  
+  if(raw.reviewingUser === undefined || raw.reviewingUser.length === 0) reviewCnt++;
+  if(raw.state === undefined || raw.state.length === 0) reviewCnt++;
+  if(raw.lastReviewedAt === undefined) reviewCnt++;
+  if(raw.reliable === undefined) reviewCnt++;
+  
+  console.log(`raw: ${raw}. status: ${reportCnt === 0 ? "ok" : reportCnt > 2 ? "missing" : "partial"} | ${reviewCnt === 0 ? "ok" : reviewCnt > 3 ? "missing" : "partial"}`);
   return {
-    data: null,
-    missingSections: []
+    data: raw,
+    sectionStatus: {reporting: reportCnt === 0 ? "ok" : reportCnt > 2 ? "missing" : "partial", review: reviewCnt === 0 ? "ok" : reviewCnt > 3 ? "missing" : "partial"}
   };
 }
 
 function mapDetailsError(err: unknown): string {
-  return "";
+  if(err instanceof Error) return `${err.message}. ${err.cause}`;
+  if(typeof err === "string") return err;
+  return "generic error";
 }
 
 function computeDistanceFromUser(
@@ -51,48 +63,41 @@ export function useBinDetails(selectedBinId: string | null, userPosition: Coordi
       if (isStale()) return;
       setState({
         status: "error",
-        binId: selectedBinId,
-        data: null,
-        errorMessage: mapDetailsError(new Error("binId is invalid")),
-        missingSections: []
+        binId: binId,
+        errorMessage: mapDetailsError(new Error("binId is invalid"))
       });
-      return null;
+      return;
     }
 
     try {
       const res = await binsService.getBinDetails(bin.lng, bin.lat, bin.type);
       if(isStale()) return;
-      if(getBinId({type: res.type, lat: res.position.latitude, lng: res.position.longitude}) !== binId) return null;
 
-      const {data, missingSections} = normalizeBinDetails(res);
-      if(isStale()) return;
-      if (data === null) {
+      // null payload after fetching is an error
+      if (res === null) {
         setState({
           status: "error",
           binId,
-          data: null,
-          // Surface unrecoverable payload shapes as errors rather than ok with null data.
-          errorMessage: mapDetailsError(new Error("Invalid bin details payload")),
-          missingSections: [],
+          errorMessage: mapDetailsError(new Error("Invalid bin details payload"))
         });
         return;
       }
+
+      const {data, sectionStatus} = normalizeBinDetails(res);
+      if(isStale()) return;
 
       setState({
         status: "ok",
         binId,
         data,
-        errorMessage: null,
-        missingSections,
+        sectionStatus
       });
     } catch(err) {
       if (isStale()) return;
       setState({
         status: "error",
         binId,
-        data: null,
-        errorMessage: mapDetailsError(err),
-        missingSections: [],
+        errorMessage: mapDetailsError(err)
       });
     }
   }, []);
@@ -108,10 +113,7 @@ export function useBinDetails(selectedBinId: string | null, userPosition: Coordi
 
   setState({
     status: "loading",
-    binId: selectedBinId,
-    data: null,
-    errorMessage: null,
-    missingSections: [],
+    binId: selectedBinId
   });
 
   void fetchDetails(selectedBinId, isStale);
@@ -131,7 +133,7 @@ export function useBinDetails(selectedBinId: string | null, userPosition: Coordi
   /* Distance from the user, computed on demand (null if no position yet) */
   const distanceFromUser = computeDistanceFromUser(
     userPosition,
-    state.data?.position ?? null,
+    state.status === "ok" ? state.data?.position : null,
   );
 
 
